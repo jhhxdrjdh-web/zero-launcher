@@ -26,7 +26,7 @@ public partial class UpdateWindow : Window
     private readonly bool _isPreview;
     private readonly AppearanceSettings? _ap;
     private readonly ConfigService? _cfg;
-    private const double TrackWidth = 448.0; // 492 - 22*2
+    private const double TrackWidth = 452.0; // 496 - 22*2
     private readonly DispatcherTimer _pctTimer = new() { Interval = TimeSpan.FromMilliseconds(16) };
     private CancellationTokenSource? _dlCts;
     private double _displayPct;
@@ -129,13 +129,13 @@ public partial class UpdateWindow : Window
             BgStop0.Color = (WpfColor)WpfColorConverter.ConvertFromString("#FAEDF6FF");
             BgStop1.Color = (WpfColor)WpfColorConverter.ConvertFromString("#FAF4EEFF");
             BgStop2.Color = (WpfColor)WpfColorConverter.ConvertFromString("#FAFDEBF5");
-            Card.BorderBrush = MakeBrush("#E6FFFFFF");
-            NotesCard.Background = MakeBrush("#D8FFFFFF");
-            NotesBr0.Color = WpfColor.FromArgb(95, accent.R, accent.G, accent.B);
-            NotesBr1.Color = (WpfColor)WpfColorConverter.ConvertFromString("#B0FFFFFF");
-            NotesBr2.Color = (WpfColor)WpfColorConverter.ConvertFromString("#66F472B6");
-            LogoBox.Background = MakeBrush("#CCFFFFFF");
-            LogoBox.BorderBrush = MakeBrush("#E6FFFFFF");
+            Card.BorderBrush = new SolidColorBrush(WpfColor.FromArgb(115, accent.R, accent.G, accent.B));
+            NotesCard.Background = MakeBrush("#E6FFFFFF");
+            NotesBr0.Color = WpfColor.FromArgb(105, accent.R, accent.G, accent.B);
+            NotesBr1.Color = (WpfColor)WpfColorConverter.ConvertFromString("#B8FFFFFF");
+            NotesBr2.Color = (WpfColor)WpfColorConverter.ConvertFromString("#70F472B6");
+            LogoBox.Background = MakeBrush("#F2FFFFFF");
+            LogoBox.BorderBrush = MakeBrush("#240F172A");
             CurVerPill.Background = MakeBrush("#B0FFFFFF");
             CurVerPill.BorderBrush = MakeBrush("#1A0F172A");
             CurVerText.Foreground = _brTextSub;
@@ -156,13 +156,13 @@ public partial class UpdateWindow : Window
             BgStop0.Color = WpfColor.FromRgb((byte)(12 + accent.R / 18), (byte)(12 + accent.G / 18), (byte)(16 + accent.B / 16));
             BgStop1.Color = (WpfColor)WpfColorConverter.ConvertFromString("#FA0D0D12");
             BgStop2.Color = (WpfColor)WpfColorConverter.ConvertFromString("#FA121218");
-            Card.BorderBrush = MakeBrush("#1FFFFFFF");
-            NotesCard.Background = MakeBrush("#DC14141A");
-            NotesBr0.Color = WpfColor.FromArgb(110, accent.R, accent.G, accent.B);
+            Card.BorderBrush = new SolidColorBrush(WpfColor.FromArgb(95, accent.R, accent.G, accent.B));
+            NotesCard.Background = MakeBrush("#E014141A");
+            NotesBr0.Color = WpfColor.FromArgb(120, accent.R, accent.G, accent.B);
             NotesBr1.Color = (WpfColor)WpfColorConverter.ConvertFromString("#1FFFFFFF");
             NotesBr2.Color = (WpfColor)WpfColorConverter.ConvertFromString("#55F472B6");
-            LogoBox.Background = MakeBrush("#14FFFFFF");
-            LogoBox.BorderBrush = MakeBrush("#24FFFFFF");
+            LogoBox.Background = MakeBrush("#1CFFFFFF");
+            LogoBox.BorderBrush = MakeBrush("#33FFFFFF");
             CurVerPill.Background = MakeBrush("#14FFFFFF");
             CurVerPill.BorderBrush = MakeBrush("#1FFFFFFF");
             CurVerText.Foreground = _brTextSub;
@@ -181,19 +181,21 @@ public partial class UpdateWindow : Window
         DateText.Foreground = _brTextSub;
         SizeText.Foreground = _brTextSub;
         GitHubBtn.Foreground = _brTextSub;
-        SkipBtn.Foreground = _brTextMuted;
+        SkipBtn.Foreground = _brTextSub;
         BigPctText.Foreground = _brTextMain;
         ProgressStats.Foreground = _brTextSub;
 
         var lum = (0.299 * accent.R + 0.587 * accent.G + 0.114 * accent.B) / 255.0;
-        GlowStop.Color = WpfColor.FromArgb(_isLight ? (byte)64 : (byte)48, accent.R, accent.G, accent.B);
-        GlowStop2.Color = WpfColor.FromArgb(_isLight ? (byte)44 : (byte)28, 244, 114, 182);
-        IconGlowStop.Color = WpfColor.FromArgb(80, accent.R, accent.G, accent.B);
-        NewVerPill.Background = new SolidColorBrush(WpfColor.FromArgb(30, accent.R, accent.G, accent.B));
-        NewVerPill.BorderBrush = new SolidColorBrush(WpfColor.FromArgb(90, accent.R, accent.G, accent.B));
-        NewVerText.Foreground = new SolidColorBrush(accent);
+        var accentFg = lum > 0.65 ? MakeBrush("#09090B") : MakeBrush("#FFFFFF");
+        GlowStop.Color = WpfColor.FromArgb(_isLight ? (byte)96 : (byte)64, accent.R, accent.G, accent.B);
+        GlowStop2.Color = WpfColor.FromArgb(_isLight ? (byte)60 : (byte)36, 244, 114, 182);
+        IconGlowStop.Color = WpfColor.FromArgb(95, accent.R, accent.G, accent.B);
+        NewVerPill.Background = new SolidColorBrush(accent);
+        NewVerPill.BorderBrush = new SolidColorBrush(accent);
+        NewVerText.Foreground = accentFg;
         UpdateBtn.Background = new SolidColorBrush(accent);
-        UpdateBtn.Foreground = lum > 0.65 ? MakeBrush("#09090B") : MakeBrush("#FFFFFF");
+        UpdateBtn.Foreground = accentFg;
+        UpdateBtnGlow.Color = accent;
         BarStop1.Color = accent;
         BarStop2.Color = WpfColor.FromRgb(244, 114, 182);
         BarGlow.Color = accent;
@@ -289,12 +291,12 @@ public partial class UpdateWindow : Window
             if (tok.StartsWith("**") && tok.EndsWith("**") && tok.Length > 4)
                 tb.Inlines.Add(new Run(tok[2..^2]) { Foreground = _brTextMain, FontWeight = FontWeights.SemiBold });
             else if (tok.StartsWith("`") && tok.EndsWith("`") && tok.Length > 2)
-                tb.Inlines.Add(new Run(" " + tok[1..^1] + " ")
+                tb.Inlines.Add(new Run(tok[1..^1])
                 {
                     FontFamily = monoFont,
-                    FontSize = 11.5,
-                    Foreground = _brTextMain,
-                    Background = MakeBrush(_isLight ? "#146366F1" : "#24FFFFFF")
+                    FontSize = 11.8,
+                    FontWeight = FontWeights.Medium,
+                    Foreground = _brTextMain
                 });
             idx = m.Index + m.Length;
         }

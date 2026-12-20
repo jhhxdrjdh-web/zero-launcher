@@ -39,7 +39,7 @@
         </Style>
     </Window.Resources>
 
-    <Border x:Name="Card" Width="492" CornerRadius="16" BorderBrush="#E6FFFFFF" BorderThickness="1" Margin="18"
+    <Border x:Name="Card" Width="496" CornerRadius="16" BorderBrush="#9993C5FD" BorderThickness="1" Margin="18"
             HorizontalAlignment="Center" VerticalAlignment="Center"
             MouseLeftButtonDown="OnDrag" RenderTransformOrigin="0.5,0.5">
         <Border.Background>
@@ -87,36 +87,39 @@
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
 
-                    <Grid Grid.Column="0" Margin="0,0,14,0" Width="46" Height="46">
-                        <Ellipse x:Name="IconGlow" Width="56" Height="56" Margin="-5" IsHitTestVisible="False">
+                    <Grid Grid.Column="0" Margin="0,0,14,0" Width="48" Height="48">
+                        <Ellipse x:Name="IconGlow" Width="60" Height="60" Margin="-6" IsHitTestVisible="False">
                             <Ellipse.Fill>
                                 <RadialGradientBrush>
-                                    <GradientStop x:Name="IconGlowStop" Color="#4D6366F1" Offset="0" />
+                                    <GradientStop x:Name="IconGlowStop" Color="#666366F1" Offset="0" />
                                     <GradientStop Color="#006366F1" Offset="1" />
                                 </RadialGradientBrush>
                             </Ellipse.Fill>
                         </Ellipse>
-                        <Border x:Name="LogoBox" Width="44" Height="44" CornerRadius="11"
-                                Background="#C8FFFFFF" BorderBrush="#E0FFFFFF" BorderThickness="1" ClipToBounds="True">
-                            <Image x:Name="LogoImg" Width="42" Height="42" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality" />
+                        <Border x:Name="LogoBox" Width="46" Height="46" CornerRadius="12"
+                                Background="#F2FFFFFF" BorderBrush="#260F172A" BorderThickness="1" Padding="2" ClipToBounds="True">
+                            <Border.Effect>
+                                <DropShadowEffect Color="#1E293B" BlurRadius="12" ShadowDepth="2" Opacity="0.16" />
+                            </Border.Effect>
+                            <Image x:Name="LogoImg" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality" />
                         </Border>
                     </Grid>
 
                     <StackPanel Grid.Column="1" VerticalAlignment="Center">
                         <TextBlock x:Name="TitleText" Text="Доступно обновление" FontWeight="Bold" FontSize="17" Foreground="#0F172A" />
-                        <WrapPanel Margin="0,5,0,0" VerticalAlignment="Center">
-                            <Border x:Name="CurVerPill" Background="#B0FFFFFF" BorderBrush="#1A0F172A" BorderThickness="1" CornerRadius="5" Padding="6,1.5" Margin="0,0,4,0">
-                                <TextBlock x:Name="CurVerText" Text="v1.7" FontFamily="Consolas" FontSize="11" Foreground="#475569" />
+                        <WrapPanel Margin="0,6,0,0" VerticalAlignment="Center">
+                            <Border x:Name="CurVerPill" Height="22" Background="#D6FFFFFF" BorderBrush="#1F0F172A" BorderThickness="1" CornerRadius="6" Padding="7,0" Margin="0,0,5,0">
+                                <TextBlock x:Name="CurVerText" Text="v1.8" FontFamily="Consolas" FontSize="11" Foreground="#475569" VerticalAlignment="Center" Typography.NumeralAlignment="Tabular" />
                             </Border>
-                            <TextBlock x:Name="ArrowText" Text="→" FontSize="11" Foreground="#94A3B8" Margin="1,0,5,0" VerticalAlignment="Center" />
-                            <Border x:Name="NewVerPill" Background="#226366F1" BorderBrush="#556366F1" BorderThickness="1" CornerRadius="5" Padding="6,1.5" Margin="0,0,6,0">
-                                <TextBlock x:Name="NewVerText" Text="v1.2" FontFamily="Consolas" FontSize="11" FontWeight="SemiBold" Foreground="#4F46E5" />
+                            <TextBlock x:Name="ArrowText" Text="→" FontSize="11.5" Foreground="#64748B" Margin="0,0,5,0" VerticalAlignment="Center" />
+                            <Border x:Name="NewVerPill" Height="22" Background="#2563EB" BorderBrush="#2563EB" BorderThickness="1" CornerRadius="6" Padding="8,0" Margin="0,0,6,0">
+                                <TextBlock x:Name="NewVerText" Text="v1.8" FontFamily="Consolas" FontSize="11" FontWeight="Bold" Foreground="#FFFFFF" VerticalAlignment="Center" Typography.NumeralAlignment="Tabular" />
                             </Border>
-                            <Border x:Name="DatePill" Visibility="Collapsed" Background="#1464748B" CornerRadius="5" Padding="6,1.5" Margin="0,0,6,0">
-                                <TextBlock x:Name="DateText" Text="" FontSize="10.5" Foreground="#64748B" />
+                            <Border x:Name="DatePill" Height="22" Visibility="Collapsed" Background="#1A475569" CornerRadius="6" Padding="7,0" Margin="0,0,6,0">
+                                <TextBlock x:Name="DateText" Text="" FontSize="10.5" Foreground="#475569" VerticalAlignment="Center" Typography.NumeralAlignment="Tabular" />
                             </Border>
-                            <Border x:Name="SizePill" Visibility="Collapsed" Background="#1464748B" CornerRadius="5" Padding="6,1.5">
-                                <TextBlock x:Name="SizeText" Text="" FontFamily="Consolas" FontSize="10.5" Foreground="#64748B" />
+                            <Border x:Name="SizePill" Height="22" Visibility="Collapsed" Background="#1A475569" CornerRadius="6" Padding="7,0">
+                                <TextBlock x:Name="SizeText" Text="" FontFamily="Consolas" FontSize="10.5" Foreground="#475569" VerticalAlignment="Center" Typography.NumeralAlignment="Tabular" />
                             </Border>
                         </WrapPanel>
                     </StackPanel>
@@ -125,13 +128,14 @@
                             Background="Transparent" BorderThickness="0" Cursor="Hand" Click="OnLaterClick">
                         <Button.Template>
                             <ControlTemplate TargetType="Button">
-                                <Border x:Name="bd" CornerRadius="7" Background="Transparent">
-                                    <Path x:Name="xp" Data="M 9,9 L 19,19 M 19,9 L 9,19" Stroke="#64748B" StrokeThickness="1.5"
+                                <Border x:Name="bd" CornerRadius="8" Background="Transparent">
+                                    <Path x:Name="xp" Data="M 9,9 L 19,19 M 19,9 L 9,19" Stroke="#64748B" StrokeThickness="1.6"
                                           StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
                                 </Border>
                                 <ControlTemplate.Triggers>
                                     <Trigger Property="IsMouseOver" Value="True">
-                                        <Setter TargetName="bd" Property="Background" Value="#1F94A3B8" />
+                                        <Setter TargetName="bd" Property="Background" Value="#2464748B" />
+                                        <Setter TargetName="xp" Property="Stroke" Value="#0F172A" />
                                     </Trigger>
                                 </ControlTemplate.Triggers>
                             </ControlTemplate>
@@ -148,8 +152,8 @@
                             <GradientStop x:Name="NotesBr2" Color="#44F472B6" Offset="1" />
                         </LinearGradientBrush>
                     </Border.Background>
-                    <Border x:Name="NotesCard" Background="#D8FFFFFF" CornerRadius="12" Padding="18,15,12,15">
-                        <ScrollViewer MaxHeight="310" VerticalScrollBarVisibility="Auto">
+                    <Border x:Name="NotesCard" Background="#E4FFFFFF" CornerRadius="12" Padding="18,14,12,12">
+                        <ScrollViewer MinHeight="56" MaxHeight="280" VerticalScrollBarVisibility="Auto">
                             <ScrollViewer.Resources>
                                 <Style TargetType="ScrollBar" BasedOn="{StaticResource ThinScrollBar}" />
                             </ScrollViewer.Resources>
@@ -296,29 +300,39 @@
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
 
-                    <Button x:Name="GitHubBtn" Grid.Column="0" Content="На GitHub ↗" Height="34" Padding="6,0" Margin="0,0,10,0"
-                            FontSize="11.5" Foreground="#64748B" Background="Transparent" BorderThickness="0" Cursor="Hand" Click="OnGitHubClick">
+                    <Button x:Name="GitHubBtn" Grid.Column="0" Content="На GitHub ↗" Height="34" Padding="4,0" Margin="0,0,12,0"
+                            FontSize="12" Foreground="#475569" Background="Transparent" BorderThickness="0" Cursor="Hand" Click="OnGitHubClick">
                         <Button.Template>
                             <ControlTemplate TargetType="Button">
-                                <TextBlock Text="{TemplateBinding Content}" Foreground="{TemplateBinding Foreground}" VerticalAlignment="Center" />
+                                <TextBlock x:Name="t" Text="{TemplateBinding Content}" Foreground="{TemplateBinding Foreground}" VerticalAlignment="Center" />
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsMouseOver" Value="True">
+                                        <Setter TargetName="t" Property="TextDecorations" Value="Underline" />
+                                    </Trigger>
+                                </ControlTemplate.Triggers>
                             </ControlTemplate>
                         </Button.Template>
                     </Button>
-                    <Button x:Name="SkipBtn" Grid.Column="1" Content="Пропустить" Height="34" Padding="6,0"
-                            FontSize="11.5" Foreground="#64748B" Background="Transparent" BorderThickness="0" Cursor="Hand" Click="OnSkipClick">
+                    <Button x:Name="SkipBtn" Grid.Column="1" Content="Пропустить" Height="34" Padding="4,0"
+                            FontSize="12" Foreground="#475569" Background="Transparent" BorderThickness="0" Cursor="Hand" Click="OnSkipClick">
                         <Button.Template>
                             <ControlTemplate TargetType="Button">
-                                <TextBlock Text="{TemplateBinding Content}" Foreground="{TemplateBinding Foreground}" VerticalAlignment="Center" />
+                                <TextBlock x:Name="t" Text="{TemplateBinding Content}" Foreground="{TemplateBinding Foreground}" VerticalAlignment="Center" />
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsMouseOver" Value="True">
+                                        <Setter TargetName="t" Property="TextDecorations" Value="Underline" />
+                                    </Trigger>
+                                </ControlTemplate.Triggers>
                             </ControlTemplate>
                         </Button.Template>
                     </Button>
 
-                    <Button x:Name="LaterBtn" Grid.Column="3" Content="Позже" Height="36" Padding="18,0" Margin="0,0,9,0"
-                            Background="#B8FFFFFF" Foreground="#334155" BorderBrush="#1F0F172A" BorderThickness="1"
+                    <Button x:Name="LaterBtn" Grid.Column="3" Content="Позже" Height="36" Padding="18,0" Margin="0,0,10,0"
+                            Background="#D6FFFFFF" Foreground="#334155" BorderBrush="#220F172A" BorderThickness="1"
                             FontWeight="SemiBold" FontSize="12.5" Cursor="Hand" Click="OnLaterClick">
                         <Button.Template>
                             <ControlTemplate TargetType="Button">
-                                <Border x:Name="bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8">
+                                <Border x:Name="bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="9">
                                     <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" Margin="{TemplateBinding Padding}" />
                                 </Border>
                                 <ControlTemplate.Triggers>
@@ -329,22 +343,25 @@
                             </ControlTemplate>
                         </Button.Template>
                     </Button>
-                    <Button x:Name="UpdateBtn" Grid.Column="4" Content="Обновить сейчас" Height="36" Padding="20,0"
+                    <Button x:Name="UpdateBtn" Grid.Column="4" Content="Обновить сейчас" Height="36" Padding="22,0"
                             Foreground="#FFFFFF" BorderThickness="0" FontWeight="SemiBold" FontSize="12.5" Cursor="Hand" Click="OnUpdateClick">
                         <Button.Background>
                             <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                                <GradientStop Color="#6366F1" Offset="0" />
-                                <GradientStop Color="#EC4899" Offset="1" />
+                                <GradientStop Color="#2563EB" Offset="0" />
+                                <GradientStop Color="#6366F1" Offset="1" />
                             </LinearGradientBrush>
                         </Button.Background>
+                        <Button.Effect>
+                            <DropShadowEffect x:Name="UpdateBtnGlow" Color="#2563EB" BlurRadius="16" ShadowDepth="3" Opacity="0.35" />
+                        </Button.Effect>
                         <Button.Template>
                             <ControlTemplate TargetType="Button">
-                                <Border x:Name="bd" Background="{TemplateBinding Background}" CornerRadius="8">
+                                <Border x:Name="bd" Background="{TemplateBinding Background}" CornerRadius="9">
                                     <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" Margin="{TemplateBinding Padding}" />
                                 </Border>
                                 <ControlTemplate.Triggers>
                                     <Trigger Property="IsMouseOver" Value="True">
-                                        <Setter TargetName="bd" Property="Opacity" Value="0.88" />
+                                        <Setter TargetName="bd" Property="Opacity" Value="0.90" />
                                     </Trigger>
                                 </ControlTemplate.Triggers>
                             </ControlTemplate>
