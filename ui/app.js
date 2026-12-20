@@ -991,10 +991,13 @@ window.Aether = (() => {
       el.addEventListener("mousedown", e => { if (e.button === 0) invoke("window.drag"); });
       el.addEventListener("dblclick", () => invoke("window.maximize"));
     });
-    document.getElementById("btn-tray").onclick = () => invoke("window.toTray");
-    document.getElementById("btn-min").onclick = () => invoke("window.minimize");
-    document.getElementById("btn-max").onclick = () => invoke("window.maximize");
-    document.getElementById("btn-close").onclick = () => invoke("window.close");
+    document.querySelectorAll(".win-controls, .win-btn").forEach(el => {
+      el.addEventListener("mousedown", e => e.stopPropagation());
+    });
+    document.getElementById("btn-tray").onclick = (e) => { e.stopPropagation(); invoke("window.toTray"); };
+    document.getElementById("btn-min").onclick = (e) => { e.stopPropagation(); invoke("window.minimize"); };
+    document.getElementById("btn-max").onclick = (e) => { e.stopPropagation(); invoke("window.maximize"); };
+    document.getElementById("btn-close").onclick = (e) => { e.stopPropagation(); invoke("window.close"); };
     const qp = document.getElementById("tb-quick-play"); if (qp) qp.onclick = () => launchRoblox();
     document.getElementById("tb-cmd-btn").onclick = () => openCommandPalette();
     document.getElementById("tb-status-chip").onclick = () => switchTab("servers");

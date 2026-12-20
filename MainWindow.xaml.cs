@@ -325,8 +325,10 @@ public partial class MainWindow : Window
 
     public void HideToTray()
     {
-        Dispatcher.Invoke(() =>
+        Dispatcher.BeginInvoke(() =>
         {
+            if (_trayIcon != null) _trayIcon.Visible = true;
+            ShowInTaskbar = false;
             Hide();
             _app.Monitor.IsUiVisible = false;
             ScheduleMemorySuspend();
@@ -335,7 +337,7 @@ public partial class MainWindow : Window
 
     public void RestoreFromTray()
     {
-        Dispatcher.Invoke(() =>
+        Dispatcher.BeginInvoke(() =>
         {
             _autoSleptForGame = false;
             _suspendCts?.Cancel();
@@ -345,6 +347,7 @@ public partial class MainWindow : Window
                 try { WebView.CoreWebView2?.Resume(); } catch { }
                 _isSuspended = false;
             }
+            ShowInTaskbar = true;
             Show();
             if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
             Activate();
