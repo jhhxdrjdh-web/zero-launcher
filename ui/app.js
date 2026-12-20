@@ -679,7 +679,12 @@ window.Aether = (() => {
     state.chartsLoading = true;
     if (gen === tabGen && state.tab === "charts" && !state.chartsData) scheduleRender();
     try {
-      state.chartsData = await invoke("charts.list", { category: state.chartsCat || "top-playing-now", force, query: state.chartsQuery || "" });
+      state.chartsData = await invoke("charts.list", {
+        category: state.chartsCat || "top-playing-now",
+        force,
+        query: state.chartsQuery || "",
+        limit: state.chartsLimit || 50
+      });
     } catch (e) { toast("Ошибка загрузки чартов: " + e.message, "err"); }
     finally {
       state.chartsLoading = false;

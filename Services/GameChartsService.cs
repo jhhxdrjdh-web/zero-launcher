@@ -16,6 +16,8 @@ public sealed class ChartGameItem
     public string Genre { get; set; } = "";
     public string IconUrl { get; set; } = "";
     public int Playing { get; set; }
+    public int PeakPlayers { get; set; }
+    public long PeakTs { get; set; }
     public long Visits { get; set; }
     public long Favorites { get; set; }
     public int LikePct { get; set; } = -1;
@@ -53,12 +55,13 @@ public sealed class GameChartsService
         _http.DefaultRequestHeaders.UserAgent.ParseAdd(UserAgent);
     }
 
-    public async Task<object> GetChartsAsync(string category = "top-playing-now", bool forceRefresh = false, string query = "")
+    public async Task<object> GetChartsAsync(string category = "top-playing-now", bool forceRefresh = false, string query = "", int limit = 50)
     {
         category = string.IsNullOrWhiteSpace(category) ? "top-playing-now" : category.Trim().ToLowerInvariant();
         query = (query ?? "").Trim();
+        limit = Math.Clamp(limit <= 0 ? 50 : limit, 20, 500);
 
-        if (category == "rolimons")
+        if (category == "rolimons" || category == "visits" || category == "peak")
         {
             var all = await GetRolimonsListAsync(forceRefresh);
             IEnumerable<ChartGameItem> seq = all;
@@ -67,52 +70,246 @@ public sealed class GameChartsService
                 var q = query.ToLowerInvariant();
                 seq = seq.Where(g => g.Name.ToLowerInvariant().Contains(q) || g.PlaceId.ToString().Contains(q));
             }
-            var page = seq.Take(60).ToList();
+            var totalMatch = seq.Count();
+
+            if (category == "visits")
+            {
+                var pool = await BuildVisitsSortedAsync(all, forceRefresh, query, limit);
+                var pageV = pool.Take(limit).Select((g, i) => CloneWithRank(g, i + 1)).ToList();
+                return new
+                {
+                    category,
+                    updatedAt = _roliFetchedAt == DateTime.MinValue ? DateTime.Now.ToString("HH:mm:ss") : _roliFetchedAt.ToLocalTime().ToString("HH:mm:ss"),
+                    totalOnline = pageV.Sum(g => (long)g.Playing),
+                    totalInDb = pool.Count,
+                    hasMore = pool.Count > limit,
+                    games = pageV
+                };
+            }
+
+            if (category == "peak")
+            {
+                var pool = await BuildPeakSortedAsync(all, forceRefresh, query, limit);
+                var pageP = pool.Take(limit).Select((g, i) => CloneWithRank(g, i + 1)).ToList();
+                return new
+                {
+                    category,
+                    updatedAt = DateTime.Now.ToString("HH:mm:ss"),
+                    totalOnline = pageP.Sum(g => (long)g.Playing),
+                    totalInDb = pool.Count,
+                    hasMore = pool.Count > limit,
+                    games = pageP
+                };
+            }
+
+            var page = seq.Take(limit).Select((g, i) => CloneWithRank(g, i + 1)).ToList();
             return new
             {
                 category,
                 updatedAt = _roliFetchedAt == DateTime.MinValue ? DateTime.Now.ToString("HH:mm:ss") : _roliFetchedAt.ToLocalTime().ToString("HH:mm:ss"),
                 totalOnline = page.Sum(g => (long)g.Playing),
-                totalInDb = all.Count,
+                totalInDb = totalMatch,
+                hasMore = totalMatch > limit,
                 games = page
             };
         }
 
+        List<ChartGameItem> items;
+        DateTime updatedUtc;
         if (!forceRefresh && _sortCache.TryGetValue(category, out var cached) && (DateTime.UtcNow - cached.at).TotalMinutes < 2)
         {
-            var list = FilterLocal(cached.items, query);
-            return new
-            {
-                category,
-                updatedAt = cached.at.ToLocalTime().ToString("HH:mm:ss"),
-                totalOnline = list.Sum(g => (long)g.Playing),
-                totalInDb = cached.items.Count,
-                games = list
-            };
+            items = cached.items;
+            updatedUtc = cached.at;
         }
-
-        var items = await FetchExploreSortAsync(category);
-        if (items.Count == 0 && category == "top-playing-now")
+        else
         {
-            // Fallback to Rolimon's live player ranking if explore-api is unavailable
-            var roli = await GetRolimonsListAsync(false);
-            items = roli.Take(50).Select((g, i) => new ChartGameItem
+            items = await FetchExploreSortAsync(category);
+            if (items.Count == 0 && category == "top-playing-now")
             {
-                Rank = i + 1, PlaceId = g.PlaceId, Name = g.Name, Playing = g.Playing, IconUrl = g.IconUrl
-            }).ToList();
+                var roli = await GetRolimonsListAsync(false);
+                items = roli.Take(100).Select((g, i) => CloneWithRank(g, i + 1)).ToList();
+            }
+            updatedUtc = DateTime.UtcNow;
+            if (items.Count > 0) _sortCache[category] = (updatedUtc, items);
         }
 
-        var nowUtc = DateTime.UtcNow;
-        if (items.Count > 0) _sortCache[category] = (nowUtc, items);
-        var filtered = FilterLocal(items, query);
+        // Extend beyond #50 seamlessly using live Rolimon's database when user clicks "Продолжить топ"
+        var combined = new List<ChartGameItem>(items);
+        var seen = new HashSet<long>(items.Select(x => x.PlaceId));
+        var roliAll = await GetRolimonsListAsync(false);
+        foreach (var r in roliAll)
+        {
+            if (seen.Add(r.PlaceId))
+                combined.Add(CloneWithRank(r, combined.Count + 1));
+        }
+
+        var filtered = FilterLocal(combined, query);
+        var sliced = filtered.Take(limit).Select((g, i) => CloneWithRank(g, i + 1)).ToList();
         return new
         {
             category,
-            updatedAt = nowUtc.ToLocalTime().ToString("HH:mm:ss"),
-            totalOnline = filtered.Sum(g => (long)g.Playing),
-            totalInDb = items.Count,
-            games = filtered
+            updatedAt = updatedUtc.ToLocalTime().ToString("HH:mm:ss"),
+            totalOnline = sliced.Sum(g => (long)g.Playing),
+            totalInDb = filtered.Count,
+            hasMore = filtered.Count > limit,
+            games = sliced
         };
+    }
+
+    private static ChartGameItem CloneWithRank(ChartGameItem g, int rank) => new()
+    {
+        Rank = rank,
+        PlaceId = g.PlaceId,
+        UniverseId = g.UniverseId,
+        Name = g.Name,
+        Creator = g.Creator,
+        Genre = g.Genre,
+        IconUrl = g.IconUrl,
+        Playing = g.Playing,
+        PeakPlayers = g.PeakPlayers,
+        PeakTs = g.PeakTs,
+        Visits = g.Visits,
+        Favorites = g.Favorites,
+        LikePct = g.LikePct
+    };
+
+    private List<ChartGameItem> _visitsCache = new();
+    private DateTime _visitsFetchedAt = DateTime.MinValue;
+    private List<ChartGameItem> _peakCache = new();
+    private DateTime _peakFetchedAt = DateTime.MinValue;
+
+    private async Task<List<ChartGameItem>> BuildVisitsSortedAsync(List<ChartGameItem> roliAll, bool force, string query, int limit)
+    {
+        if (force || _visitsCache.Count == 0 || (DateTime.UtcNow - _visitsFetchedAt).TotalMinutes >= 10)
+        {
+            var candidates = roliAll.Take(Math.Max(150, limit)).Select(g => CloneWithRank(g, g.Rank)).ToList();
+            // Resolve universeIds in parallel batches via explore cache or place API
+            var exploreKnown = _sortCache.Values.SelectMany(v => v.items).Where(x => x.UniverseId > 0)
+                .GroupBy(x => x.PlaceId).ToDictionary(g => g.Key, g => g.First());
+            foreach (var c in candidates)
+            {
+                if (exploreKnown.TryGetValue(c.PlaceId, out var ex))
+                {
+                    c.UniverseId = ex.UniverseId;
+                    c.Visits = ex.Visits;
+                    c.Favorites = ex.Favorites;
+                    c.Creator = ex.Creator;
+                    c.Genre = ex.Genre;
+                    c.LikePct = ex.LikePct;
+                    if (!string.IsNullOrEmpty(ex.IconUrl)) c.IconUrl = ex.IconUrl;
+                }
+            }
+            var missing = candidates.Where(c => c.UniverseId <= 0).Take(80).ToList();
+            using var sem = new SemaphoreSlim(8);
+            await Task.WhenAll(missing.Select(async c =>
+            {
+                await sem.WaitAsync();
+                try
+                {
+                    var uJson = await SafeGetAsync($"https://apis.roblox.com/universes/v1/places/{c.PlaceId}/universe");
+                    if (!string.IsNullOrEmpty(uJson))
+                    {
+                        using var doc = JsonDocument.Parse(uJson);
+                        if (doc.RootElement.TryGetProperty("universeId", out var uEl) && uEl.TryGetInt64(out var u))
+                            c.UniverseId = u;
+                    }
+                }
+                catch { }
+                finally { sem.Release(); }
+            }));
+
+            var uids = candidates.Where(c => c.UniverseId > 0 && c.Visits <= 0).Select(c => c.UniverseId).Distinct().ToList();
+            for (int i = 0; i < uids.Count; i += 50)
+            {
+                var batch = uids.Skip(i).Take(50).ToList();
+                var idCsv = string.Join(",", batch);
+                var gJson = await SafeGetAsync($"https://games.roblox.com/v1/games?universeIds={idCsv}");
+                if (!string.IsNullOrEmpty(gJson))
+                {
+                    try
+                    {
+                        using var d = JsonDocument.Parse(gJson);
+                        if (d.RootElement.TryGetProperty("data", out var arr))
+                        {
+                            var byUid = candidates.Where(x => x.UniverseId > 0).GroupBy(x => x.UniverseId).ToDictionary(g => g.Key, g => g.ToList());
+                            foreach (var el in arr.EnumerateArray())
+                            {
+                                if (!el.TryGetProperty("id", out var idEl) || !idEl.TryGetInt64(out var uid) || !byUid.TryGetValue(uid, out var targets)) continue;
+                                int playing = el.TryGetProperty("playing", out var pl) && pl.TryGetInt32(out var plv) ? plv : -1;
+                                long visits = el.TryGetProperty("visits", out var vi) && vi.TryGetInt64(out var viv) ? viv : 0;
+                                long favs = el.TryGetProperty("favoritedCount", out var fa) && fa.TryGetInt64(out var fav) ? fav : 0;
+                                var creator = el.TryGetProperty("creator", out var cr) && cr.TryGetProperty("name", out var cn) ? cn.GetString() ?? "" : "";
+                                foreach (var t in targets)
+                                {
+                                    if (playing >= 0) t.Playing = playing;
+                                    t.Visits = visits;
+                                    t.Favorites = favs;
+                                    if (!string.IsNullOrEmpty(creator)) t.Creator = creator;
+                                }
+                            }
+                        }
+                    }
+                    catch { }
+                }
+            }
+            _visitsCache = candidates.OrderByDescending(x => x.Visits).ThenByDescending(x => x.Playing).ToList();
+            _visitsFetchedAt = DateTime.UtcNow;
+        }
+        return FilterLocal(_visitsCache, query);
+    }
+
+    private async Task<List<ChartGameItem>> BuildPeakSortedAsync(List<ChartGameItem> roliAll, bool force, string query, int limit)
+    {
+        if (force || _peakCache.Count == 0 || (DateTime.UtcNow - _peakFetchedAt).TotalMinutes >= 15)
+        {
+            var topIds = new List<long>
+            {
+                109983668079237, // Steal a Brainrot
+                126884695634066, // Grow a Garden
+                79546208627805,  // 99 Nights in the Forest
+                2753915549,      // Blox Fruits
+                920587237,       // Adopt Me!
+                4924922222       // Brookhaven RP
+            };
+            var byPid = roliAll.GroupBy(x => x.PlaceId).ToDictionary(g => g.Key, g => g.First());
+            var list = new List<ChartGameItem>();
+            var seen = new HashSet<long>();
+            foreach (var pid in topIds)
+            {
+                if (byPid.TryGetValue(pid, out var g)) { list.Add(CloneWithRank(g, 0)); seen.Add(pid); }
+            }
+            foreach (var g in roliAll.Take(100))
+            {
+                if (seen.Add(g.PlaceId)) list.Add(CloneWithRank(g, 0));
+            }
+
+            // Enrich exact peak online from Rolimon's history JSON (real points)
+            using var sem = new SemaphoreSlim(6);
+            await Task.WhenAll(list.Take(Math.Min(65, list.Count)).Select(async g =>
+            {
+                await sem.WaitAsync();
+                try
+                {
+                    var (ok, pts) = await FetchRolimonsHistoryAsync(g.PlaceId);
+                    if (ok && pts.Count > 0)
+                    {
+                        var best = pts.OrderByDescending(x => x.p).First();
+                        g.PeakPlayers = best.p;
+                        g.PeakTs = best.ts;
+                    }
+                    else if (g.PeakPlayers <= 0)
+                    {
+                        g.PeakPlayers = g.Playing;
+                    }
+                }
+                catch { g.PeakPlayers = g.Playing; }
+                finally { sem.Release(); }
+            }));
+
+            _peakCache = list.OrderByDescending(x => x.PeakPlayers > 0 ? x.PeakPlayers : x.Playing).ToList();
+            _peakFetchedAt = DateTime.UtcNow;
+        }
+        return FilterLocal(_peakCache, query);
     }
 
     public async Task<object> SearchAsync(string query)

@@ -320,11 +320,13 @@ window.ViewsCharts = (() => {
 
       <div class="card" style="padding:13px 16px">
         <div class="flex-between" style="flex-wrap:wrap;gap:10px">
-          <div class="seg-bar">
+          <div class="seg-bar" style="flex-wrap:wrap">
             ${[
               ["top-playing-now","Сейчас в топе"],
               ["top-trending","В тренде"],
               ["up-and-coming","Растущие"],
+              ["peak","Пик онлайна"],
+              ["visits","За всё время (визиты)"],
               ["rolimons","База Rolimon's"]
             ].map(([id, lbl]) => `<button class="seg-btn ${cat === id ? "active" : ""}" data-ch-cat="${id}">${lbl}</button>`).join("")}
           </div>
@@ -332,12 +334,35 @@ window.ViewsCharts = (() => {
         </div>
       </div>
 
+      ${cat === "peak" ? `
+      <div class="card" style="padding:12px 16px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
+        <div>
+          <div style="font-weight:700;font-size:13px">Абсолютный рекорд онлайна в Roblox — Steal a Brainrot</div>
+          <div class="set-sub">~25.8 млн игроков одновременно (11 окт. 2025). Далее Grow a Garden (~22.3 млн) и 99 Nights in the Forest (~14.15 млн).</div>
+        </div>
+        <span class="badge badge-live">Реальные данные Rolimon's</span>
+      </div>` : ""}
+
       <div class="stack" style="gap:9px">
         ${state.chartsLoading && !games.length ? `
-          <div class="card" style="padding:36px;text-align:center;color:var(--text-2)">Загружаем актуальный рейтинг игр Roblox...</div>
+          <div class="card" style="padding:36px;text-align:center;color:var(--text-2)">${cat === "peak" ? "Собираем реальные пики онлайна с Rolimon's..." : cat === "visits" ? "Сортируем игры по общим визитам за всё время..." : "Загружаем актуальный рейтинг игр Roblox..."}</div>
         ` : games.map(g => {
           const isFav = favSet.has(g.placeId);
           const rkCls = g.rank <= 3 ? `ch-rk-${g.rank}` : "";
+          const metricHtml = cat === "peak"
+            ? `<div class="ch-online" style="flex-direction:column;align-items:flex-end;gap:1px">
+                 <span class="mono ch-online-val" style="color:var(--accent)">${fmtNum(g.peakPlayers || g.playing)}</span>
+                 <span class="mono" style="font-size:10px;color:var(--text-3)">пик${g.peakTs ? " · " + fmtTs(g.peakTs, true).split(" ")[0] : ""} · сейчас ${fmtShort(g.playing)}</span>
+               </div>`
+            : cat === "visits"
+            ? `<div class="ch-online" style="flex-direction:column;align-items:flex-end;gap:1px">
+                 <span class="mono ch-online-val">${fmtShort(g.visits)}</span>
+                 <span class="mono" style="font-size:10px;color:var(--text-3)">визитов · сейчас ${fmtShort(g.playing)}</span>
+               </div>`
+            : `<div class="ch-online">
+                 <span class="ch-pulse-dot"></span>
+                 <span class="mono ch-online-val">${fmtNum(g.playing)}</span>
+               </div>`;
           return `
             <div class="card ch-row" data-ch-open="${g.placeId}">
               <div class="ch-rank ${rkCls}">#${g.rank}</div>
@@ -348,13 +373,10 @@ window.ViewsCharts = (() => {
                   ${g.creator ? esc(g.creator) : `ID ${g.placeId}`}
                   ${g.genre ? ` · ${esc(g.genre)}` : ""}
                   ${g.likePct >= 0 ? ` · <span style="color:var(--ok)">${g.likePct}% 👍</span>` : ""}
-                  ${g.visits > 0 ? ` · ${fmtShort(g.visits)} визитов` : ""}
+                  ${g.visits > 0 && cat !== "visits" ? ` · ${fmtShort(g.visits)} визитов` : ""}
                 </div>
               </div>
-              <div class="ch-online">
-                <span class="ch-pulse-dot"></span>
-                <span class="mono ch-online-val">${fmtNum(g.playing)}</span>
-              </div>
+              ${metricHtml}
               <div class="ch-btns">
                 <button class="btn btn-sm" data-ch-graph="${g.placeId}" title="График онлайна">График</button>
                 <button class="btn btn-sm" data-ch-srv="${g.placeId}" title="Открыть серверы игры">Серверы</button>
@@ -364,15 +386,30 @@ window.ViewsCharts = (() => {
             </div>`;
         }).join("") || `
           <div class="card" style="padding:32px;text-align:center;color:var(--text-2)">По вашему запросу игр не найдено.</div>`}
-      </div>`;
+      </div>
+
+      ${data?.hasMore ? `
+      <div class="card" style="padding:12px 16px;display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:4px">
+        <span class="set-sub">Показано ${games.length} из ${fmtNum(data.totalInDb || games.length)} игр</span>
+        <button class="btn btn-primary" id="ch-load-more">Продолжить топ (+50)</button>
+      </div>` : ""}`;
 
     root.querySelector("#ch-refresh").onclick = () => A().refreshCharts(true);
+    const loadMoreBtn = root.querySelector("#ch-load-more");
+    if (loadMoreBtn) loadMoreBtn.onclick = async () => {
+      state.chartsLimit = (state.chartsLimit || 50) + 50;
+      loadMoreBtn.disabled = true;
+      loadMoreBtn.textContent = "Загружаем...";
+      await A().refreshCharts(false);
+    };
     root.querySelectorAll("[data-ch-cat]").forEach(b => b.onclick = () => {
       state.chartsCat = b.dataset.chCat;
+      state.chartsLimit = 50;
       A().refreshCharts(false);
     });
     root.querySelector("#ch-search").oninput = (e) => {
       state.chartsQuery = e.target.value;
+      state.chartsLimit = 50;
       clearTimeout(searchTimer);
       searchTimer = setTimeout(() => A().refreshCharts(false), 220);
     };

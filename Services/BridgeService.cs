@@ -553,7 +553,11 @@ public sealed class BridgeService
 
             // Top Games & Rolimon's Charts
             case "charts.list":
-                return await _charts.GetChartsAsync(GetStr(payload, "category", "top-playing-now"), GetBool(payload, "force"), GetStr(payload, "query"));
+                return await _charts.GetChartsAsync(
+                    GetStr(payload, "category", "top-playing-now"),
+                    GetBool(payload, "force"),
+                    GetStr(payload, "query"),
+                    (int)GetLong(payload, "limit", 50));
             case "charts.search":
                 return await _charts.SearchAsync(GetStr(payload, "query"));
             case "charts.gameDetails":
