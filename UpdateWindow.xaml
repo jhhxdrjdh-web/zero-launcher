@@ -55,10 +55,19 @@
         </Border.Effect>
 
         <Grid ClipToBounds="True">
+            <!-- Dual-layer soft aurora glow across top half -->
             <Border CornerRadius="15" IsHitTestVisible="False">
                 <Border.Background>
-                    <RadialGradientBrush Center="0.22,0" GradientOrigin="0.22,0" RadiusX="0.88" RadiusY="0.55">
-                        <GradientStop x:Name="GlowStop" Color="#3B7DD3FC" Offset="0" />
+                    <RadialGradientBrush Center="0.18,0" GradientOrigin="0.18,0" RadiusX="0.92" RadiusY="0.62">
+                        <GradientStop x:Name="GlowStop" Color="#447DD3FC" Offset="0" />
+                        <GradientStop Color="#00FFFFFF" Offset="1" />
+                    </RadialGradientBrush>
+                </Border.Background>
+            </Border>
+            <Border CornerRadius="15" IsHitTestVisible="False">
+                <Border.Background>
+                    <RadialGradientBrush Center="0.88,0.05" GradientOrigin="0.88,0.05" RadiusX="0.72" RadiusY="0.48">
+                        <GradientStop x:Name="GlowStop2" Color="#2CF472B6" Offset="0" />
                         <GradientStop Color="#00FFFFFF" Offset="1" />
                     </RadialGradientBrush>
                 </Border.Background>
@@ -89,10 +98,10 @@
                     </Grid>
 
                     <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                        <TextBlock x:Name="TitleText" Text="Доступно обновление" FontWeight="SemiBold" FontSize="16.5" Foreground="#0F172A" />
+                        <TextBlock x:Name="TitleText" Text="Доступно обновление" FontWeight="Bold" FontSize="17" Foreground="#0F172A" />
                         <WrapPanel Margin="0,5,0,0" VerticalAlignment="Center">
                             <Border x:Name="CurVerPill" Background="#B0FFFFFF" BorderBrush="#1A0F172A" BorderThickness="1" CornerRadius="5" Padding="6,1.5" Margin="0,0,4,0">
-                                <TextBlock x:Name="CurVerText" Text="v1.5" FontFamily="Consolas" FontSize="11" Foreground="#475569" />
+                                <TextBlock x:Name="CurVerText" Text="v1.6" FontFamily="Consolas" FontSize="11" Foreground="#475569" />
                             </Border>
                             <TextBlock x:Name="ArrowText" Text="→" FontSize="11" Foreground="#94A3B8" Margin="1,0,5,0" VerticalAlignment="Center" />
                             <Border x:Name="NewVerPill" Background="#226366F1" BorderBrush="#556366F1" BorderThickness="1" CornerRadius="5" Padding="6,1.5" Margin="0,0,6,0">
@@ -125,14 +134,23 @@
                     </Button>
                 </Grid>
 
-                <!-- Markdown Release Notes Card -->
-                <Border x:Name="NotesCard" Background="#CCFFFFFF" BorderBrush="#E0FFFFFF" BorderThickness="1" CornerRadius="12" Padding="16,13" Margin="0,0,0,14">
-                    <ScrollViewer MaxHeight="240" VerticalScrollBarVisibility="Auto">
-                        <ScrollViewer.Resources>
-                            <Style TargetType="ScrollBar" BasedOn="{StaticResource ThinScrollBar}" />
-                        </ScrollViewer.Resources>
-                        <StackPanel x:Name="NotesPanel" />
-                    </ScrollViewer>
+                <!-- Markdown Release Notes Card with subtle gradient border -->
+                <Border x:Name="NotesOuter" CornerRadius="13" Padding="1" Margin="0,0,0,14">
+                    <Border.Background>
+                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                            <GradientStop x:Name="NotesBr0" Color="#666366F1" Offset="0" />
+                            <GradientStop x:Name="NotesBr1" Color="#33FFFFFF" Offset="0.5" />
+                            <GradientStop x:Name="NotesBr2" Color="#44F472B6" Offset="1" />
+                        </LinearGradientBrush>
+                    </Border.Background>
+                    <Border x:Name="NotesCard" Background="#D8FFFFFF" CornerRadius="12" Padding="18,15">
+                        <ScrollViewer MaxHeight="240" VerticalScrollBarVisibility="Auto">
+                            <ScrollViewer.Resources>
+                                <Style TargetType="ScrollBar" BasedOn="{StaticResource ThinScrollBar}" />
+                            </ScrollViewer.Resources>
+                            <StackPanel x:Name="NotesPanel" />
+                        </ScrollViewer>
+                    </Border>
                 </Border>
 
                 <!-- Error Banner (outside InstallPanel) -->
@@ -214,9 +232,18 @@
                                     </LinearGradientBrush>
                                 </Border.Background>
                                 <Border.Effect>
-                                    <DropShadowEffect x:Name="BarGlow" Color="#A78BFA" BlurRadius="10" ShadowDepth="0" Opacity="0.45" />
+                                    <DropShadowEffect x:Name="BarGlow" Color="#A78BFA" BlurRadius="10" ShadowDepth="0" Opacity="0.48" />
                                 </Border.Effect>
                             </Border>
+                            <Ellipse x:Name="BarTip" Width="9" Height="7" HorizontalAlignment="Left" VerticalAlignment="Center"
+                                     Fill="#FFFFFF" Opacity="0" IsHitTestVisible="False">
+                                <Ellipse.RenderTransform>
+                                    <TranslateTransform x:Name="BarTipTx" X="-9" />
+                                </Ellipse.RenderTransform>
+                                <Ellipse.Effect>
+                                    <DropShadowEffect x:Name="BarTipGlow" Color="#FFFFFF" BlurRadius="8" ShadowDepth="0" Opacity="0.85" />
+                                </Ellipse.Effect>
+                            </Ellipse>
                             <Rectangle x:Name="Sheen" Width="120" HorizontalAlignment="Left" IsHitTestVisible="False">
                                 <Rectangle.RenderTransform>
                                     <TranslateTransform x:Name="SheenTx" X="-130" />

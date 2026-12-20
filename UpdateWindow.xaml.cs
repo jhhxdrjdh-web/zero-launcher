@@ -86,11 +86,11 @@ public partial class UpdateWindow : Window
             Left = wa.Left + (wa.Width - ActualWidth) / 2;
             Top = wa.Top + (wa.Height - ActualHeight) / 2;
             var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
-            var dur = TimeSpan.FromMilliseconds(220);
+            var dur = TimeSpan.FromMilliseconds(240);
             BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, dur) { EasingFunction = ease });
             CardScale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(0.96, 1, dur) { EasingFunction = ease });
             CardScale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(0.96, 1, dur) { EasingFunction = ease });
-            CardShift.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(8, 0, dur) { EasingFunction = ease });
+            CardShift.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(9, 0, dur) { EasingFunction = ease });
 
             var spinAnim = new DoubleAnimation(0, 360, TimeSpan.FromMilliseconds(850)) { RepeatBehavior = RepeatBehavior.Forever };
             foreach (var s in _stages) s.rot.BeginAnimation(RotateTransform.AngleProperty, spinAnim);
@@ -130,8 +130,10 @@ public partial class UpdateWindow : Window
             BgStop1.Color = (WpfColor)WpfColorConverter.ConvertFromString("#FAF4EEFF");
             BgStop2.Color = (WpfColor)WpfColorConverter.ConvertFromString("#FAFDEBF5");
             Card.BorderBrush = MakeBrush("#E6FFFFFF");
-            NotesCard.Background = MakeBrush("#CCFFFFFF");
-            NotesCard.BorderBrush = MakeBrush("#E0FFFFFF");
+            NotesCard.Background = MakeBrush("#D8FFFFFF");
+            NotesBr0.Color = WpfColor.FromArgb(95, accent.R, accent.G, accent.B);
+            NotesBr1.Color = (WpfColor)WpfColorConverter.ConvertFromString("#B0FFFFFF");
+            NotesBr2.Color = (WpfColor)WpfColorConverter.ConvertFromString("#66F472B6");
             LogoBox.Background = MakeBrush("#CCFFFFFF");
             LogoBox.BorderBrush = MakeBrush("#E6FFFFFF");
             CurVerPill.Background = MakeBrush("#B0FFFFFF");
@@ -155,8 +157,10 @@ public partial class UpdateWindow : Window
             BgStop1.Color = (WpfColor)WpfColorConverter.ConvertFromString("#FA0D0D12");
             BgStop2.Color = (WpfColor)WpfColorConverter.ConvertFromString("#FA121218");
             Card.BorderBrush = MakeBrush("#1FFFFFFF");
-            NotesCard.Background = MakeBrush("#CC14141A");
-            NotesCard.BorderBrush = MakeBrush("#14FFFFFF");
+            NotesCard.Background = MakeBrush("#DC14141A");
+            NotesBr0.Color = WpfColor.FromArgb(110, accent.R, accent.G, accent.B);
+            NotesBr1.Color = (WpfColor)WpfColorConverter.ConvertFromString("#1FFFFFFF");
+            NotesBr2.Color = (WpfColor)WpfColorConverter.ConvertFromString("#55F472B6");
             LogoBox.Background = MakeBrush("#14FFFFFF");
             LogoBox.BorderBrush = MakeBrush("#24FFFFFF");
             CurVerPill.Background = MakeBrush("#14FFFFFF");
@@ -182,8 +186,9 @@ public partial class UpdateWindow : Window
         ProgressStats.Foreground = _brTextSub;
 
         var lum = (0.299 * accent.R + 0.587 * accent.G + 0.114 * accent.B) / 255.0;
-        GlowStop.Color = WpfColor.FromArgb(_isLight ? (byte)56 : (byte)42, accent.R, accent.G, accent.B);
-        IconGlowStop.Color = WpfColor.FromArgb(72, accent.R, accent.G, accent.B);
+        GlowStop.Color = WpfColor.FromArgb(_isLight ? (byte)64 : (byte)48, accent.R, accent.G, accent.B);
+        GlowStop2.Color = WpfColor.FromArgb(_isLight ? (byte)44 : (byte)28, 244, 114, 182);
+        IconGlowStop.Color = WpfColor.FromArgb(80, accent.R, accent.G, accent.B);
         NewVerPill.Background = new SolidColorBrush(WpfColor.FromArgb(30, accent.R, accent.G, accent.B));
         NewVerPill.BorderBrush = new SolidColorBrush(WpfColor.FromArgb(90, accent.R, accent.G, accent.B));
         NewVerText.Foreground = new SolidColorBrush(accent);
@@ -263,7 +268,7 @@ public partial class UpdateWindow : Window
                 FontSize = 12.5,
                 Foreground = _brTextSub,
                 TextWrapping = TextWrapping.Wrap,
-                LineHeight = 19
+                LineHeight = 20.5
             };
             AppendInlineMarkdown(tb, body, monoFont);
             Grid.SetColumn(tb, 1);
@@ -315,6 +320,12 @@ public partial class UpdateWindow : Window
                 s.spin.Visibility = Visibility.Visible;
                 s.done.Visibility = Visibility.Collapsed;
                 s.txt.Foreground = _brTextMain;
+                s.txt.FontWeight = FontWeights.SemiBold;
+                s.txt.BeginAnimation(OpacityProperty, new DoubleAnimation(1.0, 0.62, TimeSpan.FromMilliseconds(650))
+                {
+                    AutoReverse = true,
+                    RepeatBehavior = RepeatBehavior.Forever
+                });
             }
             else
             {
@@ -322,6 +333,15 @@ public partial class UpdateWindow : Window
                 s.spin.Visibility = Visibility.Collapsed;
                 s.done.Visibility = Visibility.Collapsed;
                 s.txt.Foreground = _brTextMuted;
+                s.txt.FontWeight = FontWeights.Normal;
+                s.txt.BeginAnimation(OpacityProperty, null);
+                s.txt.Opacity = 1;
+            }
+            if (allDone || idx < stageIndex)
+            {
+                s.txt.FontWeight = FontWeights.Normal;
+                s.txt.BeginAnimation(OpacityProperty, null);
+                s.txt.Opacity = 1;
             }
         }
     }
@@ -330,7 +350,10 @@ public partial class UpdateWindow : Window
     {
         var diff = _targetPct - _displayPct;
         _displayPct = Math.Abs(diff) < 0.35 ? _targetPct : _displayPct + diff * 0.18;
-        BarFill.Width = TrackWidth * Math.Clamp(_displayPct, 0, 100) / 100.0;
+        var w = TrackWidth * Math.Clamp(_displayPct, 0, 100) / 100.0;
+        BarFill.Width = w;
+        BarTip.Opacity = w > 4 ? 0.92 : 0;
+        BarTipTx.X = Math.Max(-9, w - 7);
         BigPctText.Text = $"{(int)Math.Round(_displayPct)}%";
         if (!string.IsNullOrEmpty(_statsPrefix))
             ProgressStats.Text = _statsPrefix;
@@ -449,6 +472,9 @@ public partial class UpdateWindow : Window
             BarStop1.Color = emerald;
             BarStop2.Color = (WpfColor)WpfColorConverter.ConvertFromString("#A7F3D0");
             BarGlow.Color = emerald;
+            BarTipGlow.Color = emerald;
+            BarTip.Opacity = 0;
+            BigPctText.Foreground = new SolidColorBrush(emerald);
             ProgressStats.Foreground = new SolidColorBrush(emerald);
             ProgressStats.Text = _isPreview ? "Тест завершён — готово к перезапуску!" : "Обновление готово — перезапуск...";
             if (!_isPreview) DidStartUpdate = true;
