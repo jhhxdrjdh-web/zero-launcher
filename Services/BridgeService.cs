@@ -712,8 +712,11 @@ public sealed class BridgeService
                 var quick = GetBool(payload, "quick", false);
                 var cookie = await System.Windows.Application.Current.Dispatcher.InvokeAsync(async () =>
                 {
-                    var win = new AccountLoginWindow(quick) { Owner = System.Windows.Application.Current.MainWindow };
+                    var mw = System.Windows.Application.Current.MainWindow;
+                    var win = new AccountLoginWindow(quick);
+                    if (mw != null && mw.IsVisible) win.Owner = mw;
                     win.Show();
+                    win.Activate();
                     return await win.ResultTask;
                 }).Task.Unwrap();
                 if (string.IsNullOrEmpty(cookie)) return new { ok = false, cancelled = true, message = "Вход отменён" };

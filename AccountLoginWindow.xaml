@@ -3,21 +3,53 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:wv2="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf"
         Title="Вход в аккаунт Roblox — Lumi Launcher"
-        Width="520" Height="680"
-        WindowStartupLocation="CenterOwner"
-        Background="#0B0B0F"
+        Width="540" Height="700"
+        WindowStartupLocation="CenterScreen"
+        Background="#0E0E12"
         ResizeMode="CanResize">
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
-        <Border Grid.Row="0" Background="#121216" BorderBrush="#26262E" BorderThickness="0,0,0,1" Padding="14,10">
-            <StackPanel>
-                <TextBlock Text="Войдите в свой аккаунт Roblox" FontFamily="Segoe UI" FontWeight="SemiBold" FontSize="13.5" Foreground="#F4F4F5" />
-                <TextBlock x:Name="StatusText" Text="После входа окно закроется само, а токен сохранится зашифрованным (Windows DPAPI)." FontFamily="Segoe UI" FontSize="11" Foreground="#8E8E98" Margin="0,2,0,0" TextWrapping="Wrap" />
-            </StackPanel>
+        <Border Grid.Row="0" Background="#14141B" BorderBrush="#262632" BorderThickness="0,0,0,1" Padding="14,10">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Grid.Column="0">
+                    <TextBlock Text="Войдите в свой аккаунт Roblox" FontFamily="Segoe UI" FontWeight="SemiBold" FontSize="13.5" Foreground="#F4F4F5" />
+                    <TextBlock x:Name="StatusText" Text="Загрузка встроенного браузера..." FontFamily="Segoe UI" FontSize="11" Foreground="#A1A1AA" Margin="0,2,10,0" TextWrapping="Wrap" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button x:Name="ReloadBtn" Content="Обновить" Height="28" Padding="10,0" Margin="0,0,6,0"
+                            Background="#22222C" Foreground="#F4F4F5" BorderBrush="#343444" BorderThickness="1"
+                            FontSize="11.5" Cursor="Hand" Click="OnReloadClick" />
+                    <Button x:Name="OpenExtBtn" Content="В браузере" Height="28" Padding="10,0"
+                            Background="#2563EB" Foreground="#FFFFFF" BorderThickness="0"
+                            FontSize="11.5" Cursor="Hand" Click="OnOpenExternalClick" />
+                </StackPanel>
+            </Grid>
         </Border>
-        <wv2:WebView2 x:Name="Browser" Grid.Row="1" DefaultBackgroundColor="#0B0B0F" />
+        <Grid Grid.Row="1">
+            <wv2:WebView2 x:Name="Browser" DefaultBackgroundColor="#18181F" />
+            <Border x:Name="InfoOverlay" Background="#F0101016" Visibility="Visible">
+                <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="380" Margin="24">
+                    <TextBlock x:Name="OverlayTitle" Text="Открываем roblox.com/login..." FontSize="15" FontWeight="SemiBold"
+                               Foreground="#F4F4F5" TextAlignment="Center" Margin="0,0,0,8" />
+                    <TextBlock x:Name="OverlaySub" Text="Если экран долго не загружается — проверьте интернет или VPN, либо нажмите «В браузере» и добавьте аккаунт по токену."
+                               FontSize="12" Foreground="#A1A1AA" TextAlignment="Center" TextWrapping="Wrap" Margin="0,0,0,16" />
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                        <Button Content="Повторить" Height="32" Padding="16,0" Margin="0,0,8,0"
+                                Background="#262632" Foreground="#F4F4F5" BorderBrush="#3C3C4C" BorderThickness="1"
+                                FontSize="12" Cursor="Hand" Click="OnReloadClick" />
+                        <Button Content="Открыть в браузере" Height="32" Padding="16,0"
+                                Background="#2563EB" Foreground="#FFFFFF" BorderThickness="0"
+                                FontSize="12" Cursor="Hand" Click="OnOpenExternalClick" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </Grid>
     </Grid>
 </Window>
