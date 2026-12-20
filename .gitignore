@@ -1,0 +1,11 @@
+bin/
+obj/
+ReleaseArtifacts/
+Installer/release_stage/
+*.exe
+*.zip
+*.pdb
+*.user
+*.suo
+.vs/
+ZERO_LAUNCHER_*.md

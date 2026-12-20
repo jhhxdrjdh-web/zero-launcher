@@ -1,0 +1,200 @@
+<Window x:Class="AetherStrap.LauncherBootWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Lumi Launcher"
+        Width="512" Height="307"
+        WindowStartupLocation="CenterScreen"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        Topmost="True"
+        ShowInTaskbar="False"
+        ResizeMode="NoResize"
+        Opacity="0">
+    <Border x:Name="Card" Width="480" Height="275" CornerRadius="16"
+            BorderThickness="1" BorderBrush="#E6FFFFFF" RenderTransformOrigin="0.5,0.5"
+            HorizontalAlignment="Center" VerticalAlignment="Center">
+        <Border.Background>
+            <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                <GradientStop Color="#FAEDF6FF" Offset="0" />
+                <GradientStop Color="#FAF4EEFF" Offset="0.52" />
+                <GradientStop Color="#FAFDEBF5" Offset="1" />
+            </LinearGradientBrush>
+        </Border.Background>
+        <Border.RenderTransform>
+            <ScaleTransform x:Name="CardScale" ScaleX="0.97" ScaleY="0.97" />
+        </Border.RenderTransform>
+        <Border.Effect>
+            <DropShadowEffect Color="#64748B" BlurRadius="26" ShadowDepth="8" Opacity="0.32" />
+        </Border.Effect>
+
+        <Grid ClipToBounds="True">
+            <!-- Subtle top-center radial glow -->
+            <Border CornerRadius="15" IsHitTestVisible="False">
+                <Border.Background>
+                    <RadialGradientBrush Center="0.5,0" GradientOrigin="0.5,0" RadiusX="0.7" RadiusY="0.55">
+                        <GradientStop Color="#447DD3FC" Offset="0" />
+                        <GradientStop Color="#00FFFFFF" Offset="1" />
+                    </RadialGradientBrush>
+                </Border.Background>
+            </Border>
+
+            <Grid Margin="24">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <!-- Header -->
+                <Grid Grid.Row="0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <Border Grid.Column="0" Width="44" Height="44" CornerRadius="10" Margin="0,0,14,0"
+                            Background="#C4FFFFFF" BorderThickness="1" BorderBrush="#E6FFFFFF" ClipToBounds="True">
+                        <Image x:Name="LogoImg" Width="44" Height="44" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality" />
+                    </Border>
+
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock Text="LUMI LAUNCHER" FontFamily="Segoe UI Variable Display, Segoe UI"
+                                       FontWeight="Bold" FontSize="15.5" Foreground="#0F172A" />
+                            <Border Margin="8,0,0,0" Padding="6,1.5" CornerRadius="5" Background="#B0FFFFFF" BorderBrush="#1A0F172A" BorderThickness="1" VerticalAlignment="Center">
+                                <TextBlock Text="v1.2" FontFamily="Consolas" FontSize="10" FontWeight="SemiBold" Foreground="#475569" />
+                            </Border>
+                        </StackPanel>
+                        <TextBlock Text="Подготовка игрового окружения" Margin="0,3,0,0"
+                                   FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="12" Foreground="#64748B" />
+                    </StackPanel>
+
+                    <TextBlock x:Name="PctText" Grid.Column="2" Text="0%" VerticalAlignment="Center"
+                               FontFamily="Segoe UI Variable Display, Segoe UI" FontWeight="SemiBold" FontSize="24"
+                               Foreground="#0F172A" Typography.NumeralAlignment="Tabular" />
+                </Grid>
+
+                <!-- Boot steps list -->
+                <StackPanel Grid.Row="1" VerticalAlignment="Center" Margin="2,14,2,10">
+                    <!-- Step 1 -->
+                    <Grid Margin="0,0,0,10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="22" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Grid Grid.Column="0" Width="16" Height="16" HorizontalAlignment="Left" VerticalAlignment="Center">
+                            <Ellipse x:Name="Step1Dot" Width="5" Height="5" Fill="#94A3B8" Visibility="Collapsed" />
+                            <Path x:Name="Step1Spin" Data="M 8,1.5 A 6.5,6.5 0 1 1 1.5,8" Stroke="#6366F1" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" RenderTransformOrigin="0.5,0.5" Visibility="Visible">
+                                <Path.RenderTransform><RotateTransform x:Name="Step1Rot" Angle="0" /></Path.RenderTransform>
+                            </Path>
+                            <Path x:Name="Step1Done" Data="M 3,8.5 L 6.5,12 L 13,4.5" Stroke="#10B981" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Visibility="Collapsed" />
+                        </Grid>
+                        <TextBlock x:Name="Step1Text" Grid.Column="1" Text="Загрузка ядра и конфигурации"
+                                   FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="12.5" Foreground="#0F172A"
+                                   VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                    </Grid>
+
+                    <!-- Step 2 -->
+                    <Grid Margin="0,0,0,10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="22" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Grid Grid.Column="0" Width="16" Height="16" HorizontalAlignment="Left" VerticalAlignment="Center">
+                            <Ellipse x:Name="Step2Dot" Width="5" Height="5" Fill="#94A3B8" Visibility="Visible" />
+                            <Path x:Name="Step2Spin" Data="M 8,1.5 A 6.5,6.5 0 1 1 1.5,8" Stroke="#6366F1" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" RenderTransformOrigin="0.5,0.5" Visibility="Collapsed">
+                                <Path.RenderTransform><RotateTransform x:Name="Step2Rot" Angle="0" /></Path.RenderTransform>
+                            </Path>
+                            <Path x:Name="Step2Done" Data="M 3,8.5 L 6.5,12 L 13,4.5" Stroke="#10B981" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Visibility="Collapsed" />
+                        </Grid>
+                        <TextBlock x:Name="Step2Text" Grid.Column="1" Text="Проверка обновлений"
+                                   FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="12.5" Foreground="#64748B"
+                                   VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                    </Grid>
+
+                    <!-- Step 3 -->
+                    <Grid Margin="0,0,0,10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="22" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Grid Grid.Column="0" Width="16" Height="16" HorizontalAlignment="Left" VerticalAlignment="Center">
+                            <Ellipse x:Name="Step3Dot" Width="5" Height="5" Fill="#94A3B8" Visibility="Visible" />
+                            <Path x:Name="Step3Spin" Data="M 8,1.5 A 6.5,6.5 0 1 1 1.5,8" Stroke="#6366F1" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" RenderTransformOrigin="0.5,0.5" Visibility="Collapsed">
+                                <Path.RenderTransform><RotateTransform x:Name="Step3Rot" Angle="0" /></Path.RenderTransform>
+                            </Path>
+                            <Path x:Name="Step3Done" Data="M 3,8.5 L 6.5,12 L 13,4.5" Stroke="#10B981" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Visibility="Collapsed" />
+                        </Grid>
+                        <TextBlock x:Name="Step3Text" Grid.Column="1" Text="Сканирование железа и версий Roblox"
+                                   FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="12.5" Foreground="#64748B"
+                                   VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                    </Grid>
+
+                    <!-- Step 4 -->
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="22" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Grid Grid.Column="0" Width="16" Height="16" HorizontalAlignment="Left" VerticalAlignment="Center">
+                            <Ellipse x:Name="Step4Dot" Width="5" Height="5" Fill="#94A3B8" Visibility="Visible" />
+                            <Path x:Name="Step4Spin" Data="M 8,1.5 A 6.5,6.5 0 1 1 1.5,8" Stroke="#6366F1" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" RenderTransformOrigin="0.5,0.5" Visibility="Collapsed">
+                                <Path.RenderTransform><RotateTransform x:Name="Step4Rot" Angle="0" /></Path.RenderTransform>
+                            </Path>
+                            <Path x:Name="Step4Done" Data="M 3,8.5 L 6.5,12 L 13,4.5" Stroke="#10B981" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Visibility="Collapsed" />
+                        </Grid>
+                        <TextBlock x:Name="Step4Text" Grid.Column="1" Text="Инициализация интерфейса и тем"
+                                   FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="12.5" Foreground="#64748B"
+                                   VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                    </Grid>
+                </StackPanel>
+
+                <!-- Progress bar -->
+                <Grid Grid.Row="2" Margin="0,4,0,14">
+                    <Border Height="5" CornerRadius="2.5" Background="#2064748B" ClipToBounds="True">
+                        <Grid>
+                            <Border x:Name="BarFill" HorizontalAlignment="Left" Width="0" CornerRadius="2.5">
+                                <Border.Background>
+                                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                                        <GradientStop Color="#60A5FA" Offset="0" />
+                                        <GradientStop Color="#F472B6" Offset="1" />
+                                    </LinearGradientBrush>
+                                </Border.Background>
+                                <Border.Effect>
+                                    <DropShadowEffect Color="#A78BFA" BlurRadius="10" ShadowDepth="0" Opacity="0.38" />
+                                </Border.Effect>
+                            </Border>
+                            <Rectangle x:Name="Sheen" Width="110" HorizontalAlignment="Left" IsHitTestVisible="False">
+                                <Rectangle.RenderTransform>
+                                    <TranslateTransform x:Name="SheenTx" X="-120" />
+                                </Rectangle.RenderTransform>
+                                <Rectangle.Fill>
+                                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                                        <GradientStop Color="#00FFFFFF" Offset="0" />
+                                        <GradientStop Color="#88FFFFFF" Offset="0.5" />
+                                        <GradientStop Color="#00FFFFFF" Offset="1" />
+                                    </LinearGradientBrush>
+                                </Rectangle.Fill>
+                            </Rectangle>
+                        </Grid>
+                    </Border>
+                </Grid>
+
+                <!-- Bottom technical info -->
+                <Grid Grid.Row="3">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock x:Name="InfoHw" Grid.Column="0" Text="Определение ПК..."
+                               FontFamily="Consolas" FontSize="11" Foreground="#64748B" TextTrimming="CharacterEllipsis" />
+                    <TextBlock x:Name="InfoRbx" Grid.Column="1" Text="Поиск версий..." Margin="12,0,0,0"
+                               FontFamily="Consolas" FontSize="11" Foreground="#64748B" HorizontalAlignment="Right" />
+                </Grid>
+            </Grid>
+        </Grid>
+    </Border>
+</Window>

@@ -1,0 +1,20 @@
+<Window x:Class="AetherStrap.OverlayWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Zero Overlay"
+        SizeToContent="WidthAndHeight"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        Topmost="True"
+        ShowInTaskbar="False"
+        ResizeMode="NoResize"
+        Focusable="False"
+        MouseLeftButtonDown="OnOverlayDrag">
+    <Border x:Name="HudBox" CornerRadius="10" Padding="11,6" BorderThickness="1" BorderBrush="#44FFFFFF" Background="#CC0B0B0E">
+        <Border.Effect>
+            <DropShadowEffect Color="#000000" BlurRadius="12" ShadowDepth="2" Opacity="0.6" />
+        </Border.Effect>
+        <StackPanel x:Name="ItemsPanel" Orientation="Horizontal" VerticalAlignment="Center" />
+    </Border>
+</Window>
