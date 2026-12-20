@@ -12,22 +12,27 @@
         Opacity="0">
     <Window.Resources>
         <Style x:Key="ThinScrollBar" TargetType="ScrollBar">
+            <Setter Property="OverridesDefaultStyle" Value="True" />
+            <Setter Property="MinWidth" Value="0" />
             <Setter Property="Width" Value="5" />
+            <Setter Property="Margin" Value="6,2,0,2" />
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ScrollBar">
-                        <Track x:Name="PART_Track" IsDirectionReversed="True">
-                            <Track.Thumb>
-                                <Thumb>
-                                    <Thumb.Template>
-                                        <ControlTemplate TargetType="Thumb">
-                                            <Border Background="#6694A3B8" CornerRadius="3" />
-                                        </ControlTemplate>
-                                    </Thumb.Template>
-                                </Thumb>
-                            </Track.Thumb>
-                        </Track>
+                        <Grid Background="Transparent" Width="5">
+                            <Track x:Name="PART_Track" IsDirectionReversed="True">
+                                <Track.Thumb>
+                                    <Thumb MinHeight="24">
+                                        <Thumb.Template>
+                                            <ControlTemplate TargetType="Thumb">
+                                                <Border Background="#5594A3B8" CornerRadius="2.5" Width="4" HorizontalAlignment="Right" />
+                                            </ControlTemplate>
+                                        </Thumb.Template>
+                                    </Thumb>
+                                </Track.Thumb>
+                            </Track>
+                        </Grid>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
@@ -101,7 +106,7 @@
                         <TextBlock x:Name="TitleText" Text="Доступно обновление" FontWeight="Bold" FontSize="17" Foreground="#0F172A" />
                         <WrapPanel Margin="0,5,0,0" VerticalAlignment="Center">
                             <Border x:Name="CurVerPill" Background="#B0FFFFFF" BorderBrush="#1A0F172A" BorderThickness="1" CornerRadius="5" Padding="6,1.5" Margin="0,0,4,0">
-                                <TextBlock x:Name="CurVerText" Text="v1.6" FontFamily="Consolas" FontSize="11" Foreground="#475569" />
+                                <TextBlock x:Name="CurVerText" Text="v1.7" FontFamily="Consolas" FontSize="11" Foreground="#475569" />
                             </Border>
                             <TextBlock x:Name="ArrowText" Text="→" FontSize="11" Foreground="#94A3B8" Margin="1,0,5,0" VerticalAlignment="Center" />
                             <Border x:Name="NewVerPill" Background="#226366F1" BorderBrush="#556366F1" BorderThickness="1" CornerRadius="5" Padding="6,1.5" Margin="0,0,6,0">
@@ -143,12 +148,12 @@
                             <GradientStop x:Name="NotesBr2" Color="#44F472B6" Offset="1" />
                         </LinearGradientBrush>
                     </Border.Background>
-                    <Border x:Name="NotesCard" Background="#D8FFFFFF" CornerRadius="12" Padding="18,15">
-                        <ScrollViewer MaxHeight="240" VerticalScrollBarVisibility="Auto">
+                    <Border x:Name="NotesCard" Background="#D8FFFFFF" CornerRadius="12" Padding="18,15,12,15">
+                        <ScrollViewer MaxHeight="310" VerticalScrollBarVisibility="Auto">
                             <ScrollViewer.Resources>
                                 <Style TargetType="ScrollBar" BasedOn="{StaticResource ThinScrollBar}" />
                             </ScrollViewer.Resources>
-                            <StackPanel x:Name="NotesPanel" />
+                            <StackPanel x:Name="NotesPanel" Margin="0,0,6,0" />
                         </ScrollViewer>
                     </Border>
                 </Border>
