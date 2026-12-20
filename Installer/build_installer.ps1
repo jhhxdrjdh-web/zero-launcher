@@ -17,8 +17,8 @@ if (Test-Path $zipPath) { Remove-Item $zipPath -Force }
 New-Item -ItemType Directory -Path $stageDir | Out-Null
 
 Get-ChildItem $relDir | ForEach-Object {
-  if ($_.Extension -eq '.pdb') { return }
-  if ($_.PSIsContainer -and $_.Name -eq 'ui') { return }
+  if ($_.Extension -eq '.pdb' -or $_.Extension -eq '.xml') { return }
+  if ($_.PSIsContainer -and ($_.Name -eq 'ui' -or $_.Name -eq 'win-x64' -or $_.Name -eq 'publish')) { return }
   $dst = Join-Path $stageDir $_.Name
   if ($_.PSIsContainer) {
     if ($_.Name -eq 'runtimes') {

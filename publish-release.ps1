@@ -5,6 +5,7 @@ param(
     [Parameter(Mandatory = $true)]
     [string]$NotesFile,
 
+    [switch]$Draft,
     [switch]$Publish
 )
 
@@ -54,11 +55,7 @@ Replace-InFile 'Installer\Program.cs' '(SetValue\("DisplayVersion",\s*")[^"]+("\
 Replace-InFile 'Services\FontService.cs' 'LumiLauncher/\d+\.\d+(?:\.\d+)?' "LumiLauncher/$ver"
 Replace-InFile 'Services\RobloxApiService.cs' 'LumiLauncher/\d+\.\d+(?:\.\d+)?' "LumiLauncher/$ver"
 
-Write-Host "[2/5] Running clean Release publish..."
-dotnet publish (Join-Path $root 'AetherStrap.csproj') -c Release --nologo
-if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed with exit code $LASTEXITCODE" }
-
-Write-Host "[3/5] Packing release artifacts..."
+Write-Host "[2/4] Building & packing compact Release artifacts..."
 $installerScript = Join-Path $root 'Installer\publish_release.ps1'
 powershell -NoProfile -ExecutionPolicy Bypass -File $installerScript
 if ($LASTEXITCODE -ne 0) { throw "Installer/publish_release.ps1 failed with exit code $LASTEXITCODE" }
@@ -84,10 +81,11 @@ if ($staged) {
 git push -u origin HEAD
 if ($LASTEXITCODE -ne 0) { throw "git push failed" }
 
-Write-Host "[5/5] Creating GitHub Release $tag ($(if ($Publish) { 'PUBLIC' } else { 'DRAFT' }))..."
+$isDraft = [bool]$Draft -and -not [bool]$Publish
+Write-Host "[5/5] Creating GitHub Release $tag ($(if ($isDraft) { 'DRAFT' } else { 'PUBLIC' }))..."
 $ghArgs = @('release', 'create', $tag) + $assets + @('--title', "Lumi Launcher $tag", '--notes-file', $notesPath)
-if (-not $Publish) { $ghArgs += '--draft' }
+if ($isDraft) { $ghArgs += '--draft' }
 & gh @ghArgs
 if ($LASTEXITCODE -ne 0) { throw "gh release create failed with exit code $LASTEXITCODE" }
 
-Write-Host "DONE: Lumi Launcher $tag released ($(if ($Publish) { 'public' } else { 'draft' }))."
+Write-Host "DONE: Lumi Launcher $tag released ($(if ($isDraft) { 'draft' } else { 'public' }))."
