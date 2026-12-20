@@ -355,9 +355,48 @@ namespace AetherStrapSetup
 
         private static string DetectDotNet9Desktop()
         {
-            string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), @"dotnet\shared\Microsoft.WindowsDesktop.App");
-            if (Directory.Exists(dir))
-                foreach (string d in Directory.GetDirectories(dir, "9.*")) return Path.GetFileName(d);
+            string[] roots = new string[]
+            {
+                Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+                Environment.GetEnvironmentVariable("DOTNET_ROOT") ?? "",
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Microsoft")
+            };
+            foreach (string r in roots)
+            {
+                if (string.IsNullOrEmpty(r)) continue;
+                try
+                {
+                    string dir = Path.Combine(r, @"dotnet\shared\Microsoft.WindowsDesktop.App");
+                    if (!Directory.Exists(dir)) dir = Path.Combine(r, @"shared\Microsoft.WindowsDesktop.App");
+                    if (Directory.Exists(dir))
+                        foreach (string d in Directory.GetDirectories(dir, "9.*")) return Path.GetFileName(d);
+                }
+                catch { }
+            }
+            try
+            {
+                ProcessStartInfo psi = new ProcessStartInfo("dotnet", "--list-runtimes")
+                {
+                    RedirectStandardOutput = true, UseShellExecute = false, CreateNoWindow = true
+                };
+                using (Process p = Process.Start(psi))
+                {
+                    if (p != null)
+                    {
+                        string outp = p.StandardOutput.ReadToEnd();
+                        p.WaitForExit(3000);
+                        foreach (string line in outp.Split(new char[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
+                        {
+                            if (line.StartsWith("Microsoft.WindowsDesktop.App 9.", StringComparison.OrdinalIgnoreCase))
+                            {
+                                string[] parts = line.Split(' ');
+                                if (parts.Length >= 2) return parts[1].Trim();
+                            }
+                        }
+                    }
+                }
+            }
+            catch { }
             return "";
         }
 
@@ -382,6 +421,22 @@ namespace AetherStrapSetup
                         string v2 = k2 != null ? k2.GetValue("pv") as string : null;
                         if (!string.IsNullOrEmpty(v2) && v2 != "0.0.0.0") return v2;
                     }
+                }
+                catch { }
+            }
+            string[] dirs = new string[]
+            {
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), @"Microsoft\EdgeWebView\Application"),
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), @"Microsoft\EdgeWebView\Application"),
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Microsoft\EdgeWebView\Application")
+            };
+            foreach (string d in dirs)
+            {
+                try
+                {
+                    if (Directory.Exists(d))
+                        foreach (string sub in Directory.GetDirectories(d))
+                            if (File.Exists(Path.Combine(sub, "msedgewebview2.exe"))) return Path.GetFileName(sub);
                 }
                 catch { }
             }
@@ -420,9 +475,8 @@ namespace AetherStrapSetup
                 if (!_hasDotNet)
                 {
                     string dnExe = Path.Combine(tempDir, "dotnet9-desktop-x64.exe");
-                    await DownloadWithProgressAsync(DotNetUrl, dnExe, "Скачивание .NET 9 Runtime", 10, 44);
-                    SetProgress("Установка .NET 9 Runtime...", 48);
-                    int code = await RunInstallerProcessAsync(dnExe, "/install /quiet /norestart", true);
+                    await DownloadWithProgressAsync(DotNetUrl, dnExe, "Скачивание .NET 9 Runtime (~58 МБ)", 10, 40);
+                    int code = await RunInstallerWithTimerAsync(dnExe, "/install /quiet /norestart", true, "Установка .NET 9 Runtime (один раз)", 44);
                     if (code != 0 && code != 3010 && code != 1638)
                         throw new Exception("Установка .NET 9 завершилась с кодом " + code);
                     _hasDotNet = true;
@@ -431,9 +485,8 @@ namespace AetherStrapSetup
                 if (!_hasWebView)
                 {
                     string wvExe = Path.Combine(tempDir, "MicrosoftEdgeWebview2Setup.exe");
-                    await DownloadWithProgressAsync(WebViewUrl, wvExe, "Скачивание WebView2 Runtime", 52, 64);
-                    SetProgress("Установка WebView2 Runtime...", 68);
-                    await RunInstallerProcessAsync(wvExe, "/silent /install", false);
+                    await DownloadWithProgressAsync(WebViewUrl, wvExe, "Скачивание загрузчика WebView2", 52, 58);
+                    await RunInstallerWithTimerAsync(wvExe, "/silent /install", false, "Установка WebView2 Microsoft (~150 МБ, один раз)", 66);
                     _hasWebView = true;
                 }
 
@@ -509,9 +562,10 @@ namespace AetherStrapSetup
             }
         }
 
-        private static Task<int> RunInstallerProcessAsync(string exe, string args, bool elevate)
+        private async Task<int> RunInstallerWithTimerAsync(string exe, string args, bool elevate, string label, int pct)
         {
-            return Task.Run(delegate
+            Stopwatch sw = Stopwatch.StartNew();
+            Task<int> work = Task.Run(delegate
             {
                 ProcessStartInfo psi = new ProcessStartInfo(exe, args) { UseShellExecute = true };
                 if (elevate) psi.Verb = "runas";
@@ -522,6 +576,13 @@ namespace AetherStrapSetup
                     return p.ExitCode;
                 }
             });
+            while (!work.IsCompleted)
+            {
+                int sec = (int)sw.Elapsed.TotalSeconds;
+                SetProgress(string.Format("{0} — {1}:{2:D2}...", label, sec / 60, sec % 60), pct);
+                await Task.Delay(1000);
+            }
+            return await work;
         }
 
         private static void ExtractEmbeddedPayload(string destDir)
@@ -583,7 +644,7 @@ namespace AetherStrapSetup
                 using (RegistryKey k = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Uninstall\LumiLauncher"))
                 {
                     k.SetValue("DisplayName", "Lumi Launcher");
-                    k.SetValue("DisplayVersion", "2.5");
+                    k.SetValue("DisplayVersion", "2.6");
                     k.SetValue("Publisher", "Lumi Launcher");
                     k.SetValue("DisplayIcon", exePath + ",0");
                     k.SetValue("InstallLocation", _installDir);
