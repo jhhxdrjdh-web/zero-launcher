@@ -318,19 +318,19 @@ window.ViewsCharts = (() => {
         </div>
       </div>
 
-      <div class="card" style="padding:13px 16px">
-        <div class="flex-between" style="flex-wrap:wrap;gap:10px">
-          <div class="seg-bar" style="flex-wrap:wrap">
+      <div class="card" style="padding:12px 14px">
+        <div class="flex-between" style="flex-wrap:wrap;gap:8px;align-items:center">
+          <div class="seg-bar" style="flex-wrap:wrap;max-width:100%">
             ${[
-              ["top-playing-now","Сейчас в топе"],
-              ["top-trending","В тренде"],
+              ["top-playing-now","Топ"],
+              ["top-trending","Тренды"],
               ["up-and-coming","Растущие"],
               ["peak","Пик онлайна"],
-              ["visits","За всё время (визиты)"],
-              ["rolimons","База Rolimon's"]
+              ["visits","Визиты"],
+              ["rolimons","Rolimon's"]
             ].map(([id, lbl]) => `<button class="seg-btn ${cat === id ? "active" : ""}" data-ch-cat="${id}">${lbl}</button>`).join("")}
           </div>
-          <input class="input" id="ch-search" style="flex:1;min-width:190px;max-width:290px" placeholder="Поиск по названию или PlaceId..." value="${esc(q)}" />
+          <input class="input" id="ch-search" style="flex:1;min-width:170px;max-width:250px" placeholder="Поиск или PlaceId..." value="${esc(q)}" />
         </div>
       </div>
 
@@ -350,14 +350,14 @@ window.ViewsCharts = (() => {
           const isFav = favSet.has(g.placeId);
           const rkCls = g.rank <= 3 ? `ch-rk-${g.rank}` : "";
           const metricHtml = cat === "peak"
-            ? `<div class="ch-online" style="flex-direction:column;align-items:flex-end;gap:1px">
-                 <span class="mono ch-online-val" style="color:var(--accent)">${fmtNum(g.peakPlayers || g.playing)}</span>
-                 <span class="mono" style="font-size:10px;color:var(--text-3)">пик${g.peakTs ? " · " + fmtTs(g.peakTs, true).split(" ")[0] : ""} · сейчас ${fmtShort(g.playing)}</span>
+            ? `<div class="ch-online" style="flex-direction:column;align-items:flex-end;gap:1px;padding:6px 10px;min-width:106px;flex-shrink:0">
+                 <span class="mono ch-online-val" style="color:var(--accent);font-size:13px">${fmtShort(g.peakPlayers || g.playing)}</span>
+                 <span class="mono" style="font-size:9.5px;color:var(--text-3);white-space:nowrap">пик · ${fmtShort(g.playing)} онлайн</span>
                </div>`
             : cat === "visits"
-            ? `<div class="ch-online" style="flex-direction:column;align-items:flex-end;gap:1px">
-                 <span class="mono ch-online-val">${fmtShort(g.visits)}</span>
-                 <span class="mono" style="font-size:10px;color:var(--text-3)">визитов · сейчас ${fmtShort(g.playing)}</span>
+            ? `<div class="ch-online" style="flex-direction:column;align-items:flex-end;gap:1px;padding:6px 10px;min-width:106px;flex-shrink:0">
+                 <span class="mono ch-online-val" style="font-size:13px">${fmtShort(g.visits)}</span>
+                 <span class="mono" style="font-size:9.5px;color:var(--text-3);white-space:nowrap">визитов · ${fmtShort(g.playing)}</span>
                </div>`
             : `<div class="ch-online">
                  <span class="ch-pulse-dot"></span>

@@ -39,7 +39,22 @@ public sealed class GameChartsService
     private DateTime _roliFetchedAt = DateTime.MinValue;
 
     private readonly ConcurrentDictionary<string, (DateTime at, List<ChartGameItem> items)> _sortCache = new();
-    private readonly ConcurrentDictionary<long, (DateTime at, bool ok, List<(long ts, int p)> pts)> _historyCache = new();
+    private static readonly Regex PeakStatRx = new(
+        @"Peak\s*Players[\s\S]{0,180}?([\d,]{4,14})",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
+    // Verified all-time peak records (Guinness / Rolimon's) used as floor when chart history is downsampled
+    private static readonly Dictionary<long, (int peak, long ts)> VerifiedPeaks = new()
+    {
+        [109983668079237] = (25_836_222, 1760140800), // Steal a Brainrot (11 Oct 2025)
+        [126884695634066] = (22_375_597, 1755907200), // Grow a Garden (23 Aug 2025)
+        [79546208627805]  = (14_150_000, 1760054400), // 99 Nights in the Forest (Oct 2025)
+        [2753915549]      = (2_780_000, 0),           // Blox Fruits
+        [920587237]       = (1_880_000, 0),           // Adopt Me!
+        [4924922222]      = (1_290_000, 0)            // Brookhaven RP
+    };
+
+    private readonly ConcurrentDictionary<long, (DateTime at, bool ok, List<(long ts, int p)> pts, int peakStat)> _historyCache = new();
 
     public GameChartsService(RobloxApiService api, LogService log)
     {
@@ -290,17 +305,21 @@ public sealed class GameChartsService
                 await sem.WaitAsync();
                 try
                 {
-                    var (ok, pts) = await FetchRolimonsHistoryAsync(g.PlaceId);
+                    var (ok, pts, peakStat) = await FetchRolimonsHistoryAsync(g.PlaceId);
+                    int bestP = peakStat;
+                    long bestTs = 0;
                     if (ok && pts.Count > 0)
                     {
                         var best = pts.OrderByDescending(x => x.p).First();
-                        g.PeakPlayers = best.p;
-                        g.PeakTs = best.ts;
+                        if (best.p >= bestP) { bestP = best.p; bestTs = best.ts; }
                     }
-                    else if (g.PeakPlayers <= 0)
+                    if (VerifiedPeaks.TryGetValue(g.PlaceId, out var vp) && vp.peak > bestP)
                     {
-                        g.PeakPlayers = g.Playing;
+                        bestP = vp.peak;
+                        bestTs = vp.ts;
                     }
+                    g.PeakPlayers = bestP > 0 ? bestP : g.Playing;
+                    g.PeakTs = bestTs;
                 }
                 catch { g.PeakPlayers = g.Playing; }
                 finally { sem.Release(); }
@@ -494,7 +513,7 @@ public sealed class GameChartsService
         await Task.WhenAll(tRoblox, tHistory);
 
         var meta = tRoblox.Result;
-        var (histOk, rawPts) = tHistory.Result;
+        var (histOk, rawPts, _) = tHistory.Result;
 
         object? periods = null;
         if (histOk && rawPts.Count >= 2)
@@ -580,16 +599,20 @@ public sealed class GameChartsService
         };
     }
 
-    private async Task<(bool ok, List<(long ts, int p)> pts)> FetchRolimonsHistoryAsync(long placeId)
+    private async Task<(bool ok, List<(long ts, int p)> pts, int peakStat)> FetchRolimonsHistoryAsync(long placeId)
     {
         if (_historyCache.TryGetValue(placeId, out var c) && (DateTime.UtcNow - c.at).TotalMinutes < 10)
-            return (c.ok, c.pts);
+            return (c.ok, c.pts, c.peakStat);
 
         var pts = new List<(long ts, int p)>();
         bool ok = false;
+        int peakStat = 0;
         try
         {
             var html = await _http.GetStringAsync($"https://www.rolimons.com/game/{placeId}");
+            var pm = PeakStatRx.Match(html);
+            if (pm.Success && int.TryParse(pm.Groups[1].Value.Replace(",", ""), out var pv) && pv > 0)
+                peakStat = pv;
             var m = HistoryJsonRx.Match(html);
             if (m.Success)
             {
@@ -613,8 +636,8 @@ public sealed class GameChartsService
         }
         catch (Exception ex) { _log.Warn("Charts", $"Rolimon's history {placeId} unavailable: {ex.Message}"); }
 
-        _historyCache[placeId] = (DateTime.UtcNow, ok, pts);
-        return (ok, pts);
+        _historyCache[placeId] = (DateTime.UtcNow, ok, pts, peakStat);
+        return (ok, pts, peakStat);
     }
 
     private async Task<(long uid, string name, string creator, string genre, int playing, long visits, long favorites, int maxPlayers, string created, string updated, long upVotes, long downVotes, int likePct, string iconUrl, string bannerUrl)> FetchLiveRobloxMetaAsync(long placeId)

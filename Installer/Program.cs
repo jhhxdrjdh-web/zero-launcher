@@ -644,7 +644,7 @@ namespace AetherStrapSetup
                 using (RegistryKey k = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Uninstall\LumiLauncher"))
                 {
                     k.SetValue("DisplayName", "Lumi Launcher");
-                    k.SetValue("DisplayVersion", "2.7");
+                    k.SetValue("DisplayVersion", "2.8");
                     k.SetValue("Publisher", "Lumi Launcher");
                     k.SetValue("DisplayIcon", exePath + ",0");
                     k.SetValue("InstallLocation", _installDir);

@@ -23,7 +23,7 @@ public sealed class UpdateService
 {
     public const string RepoOwner = "jhhxdrjdh-web";
     public const string RepoName = "zero-launcher";
-    public const string CurrentVersion = "2.7";
+    public const string CurrentVersion = "2.8";
 
     public static object[] GetDetailedChangelog()
     {
