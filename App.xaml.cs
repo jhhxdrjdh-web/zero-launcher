@@ -94,7 +94,8 @@ public partial class App : System.Windows.Application
             Updater = new UpdateService(Log);
             Charts = new GameChartsService(Api, Log);
             PrivateServers = new PrivateServersService(Log);
-            Bridge = new BridgeService(Config, Api, Versions, FFlags, Fonts, Mods, Optimizer, Launcher, Monitor, Discord, Accounts, Updater, Charts, PrivateServers, Log);
+            var backups = new BackupService(Log);
+            Bridge = new BridgeService(Config, Api, Versions, FFlags, Fonts, Mods, Optimizer, Launcher, Monitor, Discord, Accounts, Updater, Charts, PrivateServers, backups, Log);
         });
 
         if (isUninstall)

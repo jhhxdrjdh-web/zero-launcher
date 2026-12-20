@@ -294,7 +294,6 @@ public sealed class OptimizerService
                 opt.ProcessPriority = "AboveNormal";
                 opt.TimerResolution05Ms = true;
                 opt.SwitchPowerPlan = false;
-                opt.NetworkTuning = true;
                 opt.FpsPreset = hz >= 120 ? "gsync" : "match_hz";
                 if (specs.LogicalCores >= 8 && specs.LogicalCores <= 64)
                 {
@@ -616,11 +615,11 @@ public sealed class OptimizerService
         }
         catch (UnauthorizedAccessException)
         {
-            return new { ok = false, needsAdmin = true, message = "Для изменения TCP-реестра нужны права администратора — запустите Zero Launcher от имени администратора." };
+            return new { ok = false, needsAdmin = true, message = "Для изменения TCP-реестра нужны права администратора — запустите Lumi Launcher от имени администратора." };
         }
         catch (System.Security.SecurityException)
         {
-            return new { ok = false, needsAdmin = true, message = "Для изменения TCP-реестра нужны права администратора — запустите Zero Launcher от имени администратора." };
+            return new { ok = false, needsAdmin = true, message = "Для изменения TCP-реестра нужны права администратора — запустите Lumi Launcher от имени администратора." };
         }
         catch (Exception ex) { return new { ok = false, needsAdmin = false, message = ex.Message }; }
     }
@@ -630,6 +629,39 @@ public sealed class OptimizerService
         RunCmdOutput("ipconfig", "/flushdns");
         _log.Ok("Network", "Flushed Windows DNS cache");
         return new { ok = true, message = "Кэш DNS успешно сброшен (ipconfig /flushdns)" };
+    }
+
+    public object SetDnsPreset(string preset)
+    {
+        var (adapter, _) = BackupService.GetPrimaryAdapterDns();
+        if (string.IsNullOrWhiteSpace(adapter))
+            return new { ok = false, message = "Активный сетевой адаптер не найден" };
+        if (!BackupService.IsAdmin())
+            return new { ok = false, needsAdmin = true, message = "Для смены системного DNS нужны права администратора — запустите Lumi Launcher от имени администратора." };
+
+        var p = (preset ?? "auto").ToLowerInvariant();
+        if (p == "auto" || p == "dhcp")
+        {
+            BackupService.RunCmd("netsh", $"interface ip set dns name=\"{adapter}\" source=dhcp");
+            RunCmdOutput("ipconfig", "/flushdns");
+            _log.Ok("Network", $"DNS reset to DHCP on {adapter}");
+            return new { ok = true, preset = "auto", adapter, message = $"DNS сброшен на Авто ({adapter})" };
+        }
+        var (primary, secondary, label) = p switch
+        {
+            "cloudflare" => ("1.1.1.1", "1.0.0.1", "Cloudflare"),
+            "google" => ("8.8.8.8", "8.8.4.4", "Google DNS"),
+            "quad9" => ("9.9.9.9", "149.112.112.112", "Quad9"),
+            _ => ("", "", "")
+        };
+        if (string.IsNullOrEmpty(primary))
+            return new { ok = false, message = "Неизвестный пресет DNS" };
+
+        BackupService.RunCmd("netsh", $"interface ip set dns name=\"{adapter}\" static {primary} primary");
+        BackupService.RunCmd("netsh", $"interface ip add dns name=\"{adapter}\" {secondary} index=2");
+        RunCmdOutput("ipconfig", "/flushdns");
+        _log.Ok("Network", $"DNS set to {label} ({primary}/{secondary}) on {adapter}");
+        return new { ok = true, preset = p, adapter, message = $"DNS переключён на {label} ({primary}) — адаптер {adapter}" };
     }
 
     // Apply safe HKCU Windows Graphics & AppCompat registry tweaks for RobloxPlayerBeta.exe

@@ -21,6 +21,7 @@ public sealed class BridgeService
     private readonly UpdateService _updater;
     private readonly GameChartsService _charts;
     private readonly PrivateServersService _privateServers;
+    private readonly BackupService _backups;
     private readonly LogService _log;
 
     public Func<string, string, string?>? PickFileDialog;
@@ -30,11 +31,11 @@ public sealed class BridgeService
         ConfigService cfg, RobloxApiService api, VersionService ver,
         FFlagService fflags, FontService fonts, ModService mods,
         OptimizerService opt, LauncherService launcher, SessionMonitorService mon,
-        DiscordRpcService rpc, AccountService accounts, UpdateService updater, GameChartsService charts, PrivateServersService privateServers, LogService log)
+        DiscordRpcService rpc, AccountService accounts, UpdateService updater, GameChartsService charts, PrivateServersService privateServers, BackupService backups, LogService log)
     {
         _cfg = cfg; _api = api; _ver = ver; _fflags = fflags;
         _fonts = fonts; _mods = mods; _opt = opt; _launcher = launcher;
-        _mon = mon; _rpc = rpc; _accounts = accounts; _updater = updater; _charts = charts; _privateServers = privateServers; _log = log;
+        _mon = mon; _rpc = rpc; _accounts = accounts; _updater = updater; _charts = charts; _privateServers = privateServers; _backups = backups; _log = log;
     }
 
     public async Task<object?> DispatchAsync(string method, JsonElement payload)
@@ -111,6 +112,8 @@ public sealed class BridgeService
             case "versions.setActive":
             {
                 var r = _ver.SetActiveVersion(GetStr(payload, "hash"), GetStr(payload, "source", "aether"));
+                if (r.ok && !string.IsNullOrEmpty(r.activePath) && _cfg.Config.Optimizer.Enabled)
+                    _opt.ApplyRegistryTweaks(Path.Combine(r.activePath, "RobloxPlayerBeta.exe"));
                 return new { ok = r.ok, message = r.message, activeDir = r.activePath, systemRegisteredHash = _ver.GetSystemRegisteredVersion() };
             }
             case "versions.download":
@@ -249,15 +252,61 @@ public sealed class BridgeService
             // Auto-Optimizer
             case "optimizer.scan": return _opt.DetectHardware(GetBool(payload, "force"));
             case "optimizer.autoProfile":
-                return _opt.ApplyAutoOptimizeProfile(GetStr(payload, "profile", "auto"), _ver.GetActiveVersionDir());
+            {
+                var vd = _ver.GetActiveVersionDir();
+                var exe = string.IsNullOrEmpty(vd) ? "" : Path.Combine(vd, "RobloxPlayerBeta.exe");
+                var prof = GetStr(payload, "profile", "auto");
+                var snap = _backups.CreateSnapshot($"before_{prof}", exe, prof);
+                var res = _opt.ApplyAutoOptimizeProfile(prof, vd);
+                return new { ok = true, profile = prof, snapshot = snap, data = res, config = _cfg.Config, targetFps = _cfg.Config.FFlags.Presets.FpsCap };
+            }
             case "optimizer.applyLive":
             {
+                var vd = _ver.GetActiveVersionDir();
+                var exe = string.IsNullOrEmpty(vd) ? "" : Path.Combine(vd, "RobloxPlayerBeta.exe");
+                _backups.CreateSnapshot("before_apply", exe, _cfg.Config.Optimizer.Profile);
                 _opt.ApplyWindowsGamingTweaks();
-                var verDir = _ver.GetActiveVersionDir();
-                if (!string.IsNullOrEmpty(verDir))
-                    _opt.ApplyRegistryTweaks(Path.Combine(verDir, "RobloxPlayerBeta.exe"));
+                if (!string.IsNullOrEmpty(exe))
+                    _opt.ApplyRegistryTweaks(exe);
                 var count = _opt.ApplyLiveProcessTweaks();
-                return new { ok = true, appliedProcesses = count, timerActive = _opt.IsTimerResolutionActive, audit = _opt.GetOptimizationAudit(verDir) };
+                return new { ok = true, appliedProcesses = count, timerActive = _opt.IsTimerResolutionActive, audit = _opt.GetOptimizationAudit(vd), snapshots = _backups.ListSnapshots() };
+            }
+            case "optimizer.setDns":
+            {
+                var vd = _ver.GetActiveVersionDir();
+                var exe = string.IsNullOrEmpty(vd) ? "" : Path.Combine(vd, "RobloxPlayerBeta.exe");
+                _backups.CreateSnapshot("before_dns", exe, _cfg.Config.Optimizer.Profile);
+                return _opt.SetDnsPreset(GetStr(payload, "preset", "auto"));
+            }
+            case "backup.list":
+            {
+                var (adapter, dns) = BackupService.GetPrimaryAdapterDns();
+                return new { snapshots = _backups.ListSnapshots(), isAdmin = BackupService.IsAdmin(), adapter, currentDns = dns };
+            }
+            case "backup.create":
+            {
+                var vd = _ver.GetActiveVersionDir();
+                var exe = string.IsNullOrEmpty(vd) ? "" : Path.Combine(vd, "RobloxPlayerBeta.exe");
+                var snap = _backups.CreateSnapshot(GetStr(payload, "label", "Ручной снапшот"), exe, _cfg.Config.Optimizer.Profile);
+                return new { ok = true, snapshot = snap, snapshots = _backups.ListSnapshots() };
+            }
+            case "backup.rollback":
+            {
+                var r = _backups.RollbackSnapshot(GetStr(payload, "id"));
+                return new { ok = r.ok, message = r.message, snapshots = _backups.ListSnapshots() };
+            }
+            case "backup.restoreDefaults":
+            {
+                var vd = _ver.GetActiveVersionDir();
+                var exe = string.IsNullOrEmpty(vd) ? "" : Path.Combine(vd, "RobloxPlayerBeta.exe");
+                _backups.CreateSnapshot("before_restore_defaults", exe, "default");
+                var r = _backups.RestoreWindowsDefaults(exe);
+                return new { ok = r.ok, message = r.message, snapshots = _backups.ListSnapshots() };
+            }
+            case "backup.createRestorePoint":
+            {
+                var r = _backups.CreateWindowsRestorePoint(GetStr(payload, "description", "Lumi Launcher Backup"));
+                return new { ok = r.ok, needsAdmin = r.needsAdmin, message = r.message };
             }
             case "optimizer.audit": return _opt.GetOptimizationAudit(_ver.GetActiveVersionDir());
             case "optimizer.trimRam": return _opt.TrimRobloxMemoryNow();

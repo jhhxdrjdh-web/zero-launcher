@@ -782,7 +782,27 @@ window.ViewsCore = (() => {
           ram: g.ramN > 0 ? Math.round(g.ram / g.ramN) : 0,
           cpu: g.cpuN > 0 ? Math.round(g.cpu / g.cpuN) : 0
         }));
+        const snaps = state.sysBackups || [];
+        const isAdm = !!state.sysIsAdmin;
+        const curDnsStr = (state.sysCurrentDns || []).length ? state.sysCurrentDns.join(", ") : "Авто (DHCP)";
         return `
+      <!-- 0. Snapshots & Rollback Bar -->
+      <div class="card">
+        <div class="card-head">
+          <div class="card-title"><svg class="ic"><use href="#i-shield"/></svg>Снапшоты и безопасный откат <span class="badge">${snaps.length} сохр.</span></div>
+          <span class="badge ${isAdm ? "badge-live" : "badge-warn"}">${isAdm ? "Администратор" : "Обычные права"}</span>
+        </div>
+        <div class="flex-row" style="gap:8px;flex-wrap:wrap;align-items:center">
+          <select class="select" id="opt-snap-sel" style="flex:1;min-width:210px;max-width:100%">
+            ${snaps.length ? snaps.map(sn => `<option value="${esc(sn.id)}">${esc(sn.createdAt)} · ${esc(sn.label)}${sn.powerPlanName ? ` (${esc(sn.powerPlanName)})` : ""}</option>`).join("") : `<option value="">Снапшотов пока нет — создадутся автоматически перед применением</option>`}
+          </select>
+          <button class="btn btn-sm" id="opt-snap-create">Снапшот</button>
+          <button class="btn btn-sm btn-primary" id="opt-snap-rollback" ${snaps.length ? "" : "disabled"}>Откатить</button>
+          <button class="btn btn-sm" id="opt-win-defaults">Восстановить Windows</button>
+          <button class="btn btn-sm" id="opt-win-rp" title="Требуются права администратора">Точка восстановления</button>
+        </div>
+      </div>
+
       <!-- 1. Smart Auto Game Mode -->
       <div class="card accent-frame">
         <div class="card-head">
@@ -795,7 +815,7 @@ window.ViewsCore = (() => {
             <label class="switch"><input type="checkbox" id="opt-en" ${opt.enabled ? "checked" : ""}><span></span></label>
           </div>
         </div>
-        <div class="card-desc" style="margin-bottom:10px">Отслеживает запуск <code>RobloxPlayerBeta.exe</code>, применяет буст на время игры и автоматически возвращает схему питания, таймер и приоритеты обратно после закрытия всех окон Roblox.</div>
+        <div class="card-desc" style="margin-bottom:10px">Перед применением любого профиля автоматически создаётся снапшот. После закрытия всех окон Roblox схема питания, таймер и приоритеты возвращаются обратно.</div>
         <div class="grid-3" style="grid-template-columns:repeat(auto-fill,minmax(168px,1fr));margin-bottom:12px">
           ${profiles.map(p => `
             <div class="opt-card ${opt.profile === p.id ? "selected" : ""}" data-opt-prof="${p.id}">
@@ -806,21 +826,21 @@ window.ViewsCore = (() => {
         <div class="grid-2" style="gap:0 20px">
           <div>
             <div class="set-row">
-              <div><div class="set-name">Приоритет RobloxPlayerBeta</div><div class="set-sub">Повышается автоматически при старте</div></div>
+              <div><div class="set-name">Приоритет RobloxPlayerBeta <span class="badge badge-live">Безопасно</span></div><div class="set-sub">Без перезагрузки · повышается при запуске</div></div>
               <select class="select" id="opt-prio">${[["Normal","Обычный"],["AboveNormal","Выше среднего"],["High","Высокий (High)"]].map(([v,l]) => `<option value="${v}" ${opt.processPriority === v ? "selected" : ""}>${l}</option>`).join("")}</select>
             </div>
             <div class="set-row">
-              <div><div class="set-name">Таймер Windows 0.5ms (Low Latency)</div><div class="set-sub">Снижает input lag, откатывается после выхода</div></div>
+              <div><div class="set-name">Таймер Windows 0.5ms <span class="badge badge-warn">Средний</span></div><div class="set-sub">Без перезагрузки · выше расход батареи на ноутбуках</div></div>
               <label class="switch sm"><input type="checkbox" data-opt-b="timerResolution05Ms" ${opt.timerResolution05Ms ? "checked" : ""}><span></span></label>
             </div>
           </div>
           <div>
             <div class="set-row">
-              <div><div class="set-name">Питание High / Ultimate Performance</div><div class="set-sub">Временно на игру с авто-возвратом схемы</div></div>
+              <div><div class="set-name">Питание High / Ultimate <span class="badge badge-warn">Средний</span></div><div class="set-sub">Без перезагрузки · авто-возврат схемы после игры</div></div>
               <label class="switch sm"><input type="checkbox" data-opt-b="switchPowerPlan" ${opt.switchPowerPlan ? "checked" : ""}><span></span></label>
             </div>
             <div class="set-row">
-              <div><div class="set-name">Понижать приоритет браузеров</div><div class="set-sub">Chrome/Edge/Opera → BelowNormal на время игры</div></div>
+              <div><div class="set-name">Понижать приоритет браузеров <span class="badge badge-live">Безопасно</span></div><div class="set-sub">Без перезагрузки · Chrome/Edge/Opera → BelowNormal</div></div>
               <label class="switch sm"><input type="checkbox" data-opt-b="lowerBrowserPriority" ${opt.lowerBrowserPriority ? "checked" : ""}><span></span></label>
             </div>
           </div>
@@ -831,14 +851,17 @@ window.ViewsCore = (() => {
       <div class="grid-2">
         <div class="card">
           <div class="card-head">
-            <div class="card-title"><svg class="ic"><use href="#i-cpu"/></svg>Windows и GPU (RobloxPlayerBeta.exe)</div>
+            <div class="card-title"><svg class="ic"><use href="#i-cpu"/></svg>Windows и GPU (актуальный Roblox)</div>
             <button class="btn btn-sm" id="opt-reset-compat" title="Удалить записи из AppCompatFlags и UserGpuPreferences">Откатить</button>
           </div>
-          <div class="set-row"><div><div class="set-name">Отключить Fullscreen Optimizations (FSO)</div><div class="set-sub">Флаг совместимости DISABLEDXMAXIMIZEDWINDOWEDMODE</div></div><label class="switch sm"><input type="checkbox" data-opt-b="disableFullscreenOptimizations" ${opt.disableFullscreenOptimizations ? "checked" : ""}><span></span></label></div>
-          <div class="set-row"><div><div class="set-name">High-DPI Scaling Override</div><div class="set-sub">Флаг HIGHDPIAWARE — чёткий рендер без мыла</div></div><label class="switch sm"><input type="checkbox" data-opt-b="highDpiOverride" ${opt.highDpiOverride !== false ? "checked" : ""}><span></span></label></div>
-          <div class="set-row"><div><div class="set-name">Дискретная GPU (High-Performance)</div><div class="set-sub">DirectX UserGpuPreferences + Game Mode</div></div><label class="switch sm"><input type="checkbox" data-opt-b="highPerfGpuRegistry" ${opt.highPerfGpuRegistry ? "checked" : ""}><span></span></label></div>
-          <div class="set-row"><div><div class="set-name">Отключить запись фона (Xbox Game DVR)</div></div><label class="switch sm"><input type="checkbox" data-opt-b="disableGameDvr" ${opt.disableGameDvr ? "checked" : ""}><span></span></label></div>
-          <div class="set-row"><div><div class="set-name">Сжатие RAM при запуске</div></div><label class="switch sm"><input type="checkbox" data-opt-b="trimMemoryOnLaunch" ${opt.trimMemoryOnLaunch ? "checked" : ""}><span></span></label></div>
+          <div class="set-row"><div><div class="set-name">Отключить Fullscreen Optimizations <span class="badge badge-live">Безопасно</span></div><div class="set-sub">Нужен перезапуск игры · привязывается к выбранной версии</div></div><label class="switch sm"><input type="checkbox" data-opt-b="disableFullscreenOptimizations" ${opt.disableFullscreenOptimizations ? "checked" : ""}><span></span></label></div>
+          <div class="set-row"><div><div class="set-name">High-DPI Scaling Override <span class="badge badge-live">Безопасно</span></div><div class="set-sub">Нужен перезапуск игры · чёткий рендер без мыла</div></div><label class="switch sm"><input type="checkbox" data-opt-b="highDpiOverride" ${opt.highDpiOverride !== false ? "checked" : ""}><span></span></label></div>
+          <div class="set-row"><div><div class="set-name">Дискретная GPU (High-Performance) <span class="badge badge-live">Безопасно</span></div><div class="set-sub">Нужен перезапуск игры · DirectX UserGpuPreferences</div></div><label class="switch sm"><input type="checkbox" data-opt-b="highPerfGpuRegistry" ${opt.highPerfGpuRegistry ? "checked" : ""}><span></span></label></div>
+          <div class="set-row"><div><div class="set-name">Отключить запись фона (Game DVR) <span class="badge badge-live">Безопасно</span></div><div class="set-sub">Без перезагрузки · экономит CPU/GPU в фоне</div></div><label class="switch sm"><input type="checkbox" data-opt-b="disableGameDvr" ${opt.disableGameDvr ? "checked" : ""}><span></span></label></div>
+          <div class="set-row">
+            <div><div class="set-name">Очистка оперативной памяти <span class="badge badge-live">Вручную</span></div><div class="set-sub">Без фонового тримминга во время игры — только по клику</div></div>
+            <button class="btn btn-sm" id="opt-trim-ram-now">Сжать RAM</button>
+          </div>
         </div>
 
         <div class="stack">
@@ -858,7 +881,7 @@ window.ViewsCore = (() => {
 
           <div class="card">
             <div class="card-head">
-              <div class="card-title"><svg class="ic"><use href="#i-cpu"/></svg>Ядра CPU (Affinity)</div>
+              <div class="card-title"><svg class="ic"><use href="#i-cpu"/></svg>Ядра CPU (Affinity) <span class="badge badge-warn">Средний</span></div>
               <label class="switch sm"><input type="checkbox" id="opt-aff-en" ${opt.customAffinity ? "checked" : ""}><span></span></label>
             </div>
             <div class="flex-row" style="margin-bottom:8px;gap:6px">
@@ -876,27 +899,27 @@ window.ViewsCore = (() => {
         </div>
       </div>
 
-      <!-- 3. Network Optimizer & Built-in DNS Benchmark -->
+      <!-- 3. Safe DNS Selector & Benchmark -->
       <div class="grid-2">
         <div class="card">
-          <div class="card-head"><div class="card-title"><svg class="ic"><use href="#i-globe"/></svg>Сетевой оптимизатор (TCP / DNS)</div></div>
-          <div class="set-row">
-            <div><div class="set-name">TCPNoDelay + TcpAckFrequency</div><div class="set-sub">Отключает алгоритм Нейгла (снижает задержку пакетов, нужны права админа)</div></div>
+          <div class="card-head">
+            <div class="card-title"><svg class="ic"><use href="#i-globe"/></svg>Безопасный DNS и сеть <span class="badge badge-warn">Нужен админ</span></div>
+            <span class="mono" style="font-size:10.5px;color:var(--text-3)">${esc(curDnsStr)}</span>
           </div>
-          <div class="flex-row" style="gap:7px;margin-top:8px;flex-wrap:wrap">
-            <button class="btn btn-sm btn-primary" id="opt-tcp-apply">Применить TCP-твики</button>
-            <button class="btn btn-sm" id="opt-tcp-reset">Сбросить к стандарту Windows</button>
-            <button class="btn btn-sm" id="opt-flush-dns"><svg class="ic-sm"><use href="#i-refresh"/></svg>Сбросить DNS</button>
+          <div class="set-sub" style="margin-bottom:8px">Быстрое переключение системного DNS (с авто-снапшотом и откатом на Авто). Без рискованных скрытых твиков.</div>
+          <div class="flex-row" style="gap:6px;flex-wrap:wrap;margin-bottom:10px">
+            ${[["auto","Авто (DHCP)"],["cloudflare","Cloudflare 1.1.1.1"],["google","Google 8.8.8.8"],["quad9","Quad9 9.9.9.9"]].map(([k,l]) => `<button class="btn btn-sm" data-dns-set="${k}">${l}</button>`).join("")}
           </div>
-          <div class="set-row" style="margin-top:10px">
-            <div><div class="set-name">Сетевой тюнинг RakNet (MTU 1400)</div><div class="set-sub">Применяется в FastFlags без прав администратора</div></div>
-            <label class="switch sm"><input type="checkbox" data-opt-b="networkTuning" ${opt.networkTuning ? "checked" : ""}><span></span></label>
+          <div class="flex-row" style="gap:7px;flex-wrap:wrap">
+            <button class="btn btn-sm" id="opt-flush-dns"><svg class="ic-sm"><use href="#i-refresh"/></svg>Сбросить кэш DNS</button>
+            <button class="btn btn-sm" id="opt-tcp-apply" title="Опционально, только вручную">TCPNoDelay (вручную)</button>
+            <button class="btn btn-sm" id="opt-tcp-reset">Сбросить TCP</button>
           </div>
         </div>
 
         <div class="card">
           <div class="card-head">
-            <div class="card-title"><svg class="ic"><use href="#i-globe"/></svg>Встроенный тест DNS (до Roblox)</div>
+            <div class="card-title"><svg class="ic"><use href="#i-globe"/></svg>Тест DNS (до www.roblox.com)</div>
             <button class="btn btn-sm btn-primary" id="opt-dns-bench"><svg class="ic-sm"><use href="#i-bolt"/></svg>Проверить лучший DNS</button>
           </div>
           ${dns.length ? `
@@ -915,19 +938,20 @@ window.ViewsCore = (() => {
         </div>
       </div>
 
-      <!-- 4. Optimization Effect (Before / After) -->
+      <!-- 4. Honest Optimization Effect (Before / After) -->
       <div class="card">
         <div class="card-head">
           <div class="card-title"><svg class="ic"><use href="#i-eye"/></svg>Эффект оптимизации (До / После)</div>
-          <span class="set-sub">Телеметрия последних сессий по пресетам</span>
+          <span class="badge">${snaps.length ? `Снапшот: ${esc(snaps[0].label)}` : "Нет снапшота"}</span>
         </div>
         ${compRows.length ? `
           <div class="tbl-wrap" style="max-height:190px">
             <table class="tbl">
-              <thead><tr><th>Пресет оптимизации</th><th>Сессий</th><th>Средний пинг</th><th>95% пинг</th><th>RAM Roblox</th><th style="text-align:right">Средний CPU</th></tr></thead>
+              <thead><tr><th>Пресет</th><th>Источник</th><th>Сессий</th><th>Средний пинг</th><th>95% пинг</th><th>RAM Roblox</th><th style="text-align:right">CPU</th></tr></thead>
               <tbody>
                 ${compRows.map(r => `<tr>
                   <td><strong>${esc(r.name)}</strong></td>
+                  <td><span class="badge badge-live">Сессия</span></td>
                   <td class="mono">${r.count}</td>
                   <td class="mono" style="color:${r.ping > 0 && r.ping < 80 ? "var(--ok)" : "var(--text-2)"};font-weight:700">${r.ping > 0 ? r.ping + " ms" : "—"}</td>
                   <td class="mono">${r.p95 > 0 ? r.p95 + " ms" : "—"}</td>
@@ -936,7 +960,7 @@ window.ViewsCore = (() => {
                 </tr>`).join("")}
               </tbody>
             </table>
-          </div>` : `<div class="card-desc">Сравнение появится автоматически после завершённых игровых сессий в Roblox — лаунчер сохранит реальный пинг (средний / 95%), RAM Roblox и загрузку CPU для каждого пресета.</div>`}
+          </div>` : `<div class="card-desc">Сравнение появится автоматически после завершённых игровых сессий в Roblox — лаунчер сохранит реальный пинг (средний / 95%), RAM Roblox, CPU и привязку к снапшоту.</div>`}
       </div>`;
       })()}`;
 
@@ -967,13 +991,67 @@ window.ViewsCore = (() => {
         setTimeout(() => A().refreshEcosystem(), 400);
       });
     } else {
+      const snapCreate = root.querySelector("#opt-snap-create");
+      if (snapCreate) snapCreate.onclick = async () => {
+        const r = await A().invoke("backup.create", { label: "Ручной снапшот" });
+        state.sysBackups = r.snapshots || [];
+        A().toast("Снапшот сохранён", "ok");
+        A().renderView();
+      };
+      const snapRb = root.querySelector("#opt-snap-rollback");
+      if (snapRb) snapRb.onclick = async () => {
+        const id = root.querySelector("#opt-snap-sel")?.value;
+        if (!id) return;
+        const r = await A().invoke("backup.rollback", { id });
+        state.sysBackups = r.snapshots || [];
+        A().toast(r.message || "Готово", r.ok ? "ok" : "warn");
+        A().renderView();
+      };
+      const winDef = root.querySelector("#opt-win-defaults");
+      if (winDef) winDef.onclick = async () => {
+        const r = await A().invoke("backup.restoreDefaults");
+        state.sysBackups = r.snapshots || [];
+        A().toast(r.message || "Восстановлено", r.ok ? "ok" : "warn");
+        A().renderView();
+      };
+      const winRp = root.querySelector("#opt-win-rp");
+      if (winRp) winRp.onclick = async () => {
+        A().toast("Создаём точку восстановления Windows...", "info");
+        const r = await A().invoke("backup.createRestorePoint", { description: "Lumi Launcher Backup" });
+        A().toast(r.message || "Готово", r.ok ? "ok" : "warn");
+      };
+      const trimBtn = root.querySelector("#opt-trim-ram-now");
+      if (trimBtn) trimBtn.onclick = async () => {
+        const r = await A().invoke("optimizer.trimRam");
+        A().toast(r.count > 0 ? `Освобождено ${r.freedMb} МБ у ${r.count} окон Roblox` : "Roblox сейчас не запущен", r.count > 0 ? "ok" : "info");
+      };
+      root.querySelectorAll("[data-dns-set]").forEach(b => b.onclick = async () => {
+        const r = await A().invoke("optimizer.setDns", { preset: b.dataset.dnsSet });
+        A().toast(r.message || "Готово", r.ok ? "ok" : "warn");
+        if (r.ok) {
+          const bl = await A().invoke("backup.list");
+          state.sysBackups = bl.snapshots || [];
+          state.sysCurrentDns = bl.currentDns || [];
+          state.sysIsAdmin = !!bl.isAdmin;
+          A().renderView();
+        }
+      });
+      if (!state.sysBackupsLoaded) {
+        state.sysBackupsLoaded = true;
+        A().invoke("backup.list").then(bl => {
+          state.sysBackups = bl.snapshots || [];
+          state.sysCurrentDns = bl.currentDns || [];
+          state.sysIsAdmin = !!bl.isAdmin;
+          if (state.tab === "pc" && state.pcSubTab === "boost") A().renderView();
+        }).catch(() => {});
+      }
       root.querySelector("#pc-auto-magic").onclick = async () => {
         const r = await A().invoke("optimizer.autoProfile", { profile: "auto" });
-        if (r.ok) { state.config = r.config; await A().invoke("fflags.apply"); A().renderView(); A().toast(`Подобран режим под ваш ПК (${r.targetFps} FPS)`, "ok"); }
+        if (r.ok) { state.config = r.config; if (r.snapshot) state.sysBackups = [r.snapshot, ...(state.sysBackups || [])]; await A().invoke("fflags.apply"); A().renderView(); A().toast(`Подобран режим (${r.targetFps} FPS), снапшот сохранён`, "ok"); }
       };
       root.querySelectorAll("[data-opt-prof]").forEach(c => c.onclick = async () => {
         const r = await A().invoke("optimizer.autoProfile", { profile: c.dataset.optProf });
-        if (r.ok) { state.config = r.config; await A().invoke("fflags.apply"); A().renderView(); A().toast(`Режим применён (${r.targetFps} FPS)`, "ok"); }
+        if (r.ok) { state.config = r.config; if (r.snapshot) state.sysBackups = [r.snapshot, ...(state.sysBackups || [])]; await A().invoke("fflags.apply"); A().renderView(); A().toast(`Режим применён (${r.targetFps} FPS), снапшот сохранён`, "ok"); }
       });
       root.querySelector("#opt-en").onchange = (e) => { opt.enabled = e.target.checked; A().saveConfig(); };
       root.querySelector("#opt-prio").onchange = (e) => { opt.processPriority = e.target.value; A().saveConfig(); };
