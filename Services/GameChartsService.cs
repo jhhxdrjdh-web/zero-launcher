@@ -43,17 +43,6 @@ public sealed class GameChartsService
         @"Peak\s*Players[\s\S]{0,180}?([\d,]{4,14})",
         RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
-    // Verified all-time peak records (Guinness / Rolimon's) used as floor when chart history is downsampled
-    private static readonly Dictionary<long, (int peak, long ts)> VerifiedPeaks = new()
-    {
-        [109983668079237] = (25_836_222, 1760140800), // Steal a Brainrot (11 Oct 2025)
-        [126884695634066] = (22_375_597, 1755907200), // Grow a Garden (23 Aug 2025)
-        [79546208627805]  = (14_150_000, 1760054400), // 99 Nights in the Forest (Oct 2025)
-        [2753915549]      = (2_780_000, 0),           // Blox Fruits
-        [920587237]       = (1_880_000, 0),           // Adopt Me!
-        [4924922222]      = (1_290_000, 0)            // Brookhaven RP
-    };
-
     private readonly ConcurrentDictionary<long, (DateTime at, bool ok, List<(long ts, int p)> pts, int peakStat)> _historyCache = new();
 
     public GameChartsService(RobloxApiService api, LogService log)
@@ -312,11 +301,6 @@ public sealed class GameChartsService
                     {
                         var best = pts.OrderByDescending(x => x.p).First();
                         if (best.p >= bestP) { bestP = best.p; bestTs = best.ts; }
-                    }
-                    if (VerifiedPeaks.TryGetValue(g.PlaceId, out var vp) && vp.peak > bestP)
-                    {
-                        bestP = vp.peak;
-                        bestTs = vp.ts;
                     }
                     g.PeakPlayers = bestP > 0 ? bestP : g.Playing;
                     g.PeakTs = bestTs;

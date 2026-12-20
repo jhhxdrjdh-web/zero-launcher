@@ -337,10 +337,10 @@ window.ViewsCharts = (() => {
       ${cat === "peak" ? `
       <div class="card" style="padding:12px 16px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
         <div>
-          <div style="font-weight:700;font-size:13px">Абсолютный рекорд онлайна в Roblox — Steal a Brainrot</div>
-          <div class="set-sub">~25.8 млн игроков одновременно (11 окт. 2025). Далее Grow a Garden (~22.3 млн) и 99 Nights in the Forest (~14.15 млн).</div>
+          <div style="font-weight:700;font-size:13px">Пики онлайна по реальным замерам Rolimon's</div>
+          <div class="set-sub">Цифры в списке и на графике полностью совпадают с живыми точками Rolimon's (без подставленных значений). Короткие всплески событий могут проходить между интервалами замера.</div>
         </div>
-        <span class="badge badge-live">Реальные данные Rolimon's</span>
+        <span class="badge badge-live">100% реальные данные</span>
       </div>` : ""}
 
       <div class="stack" style="gap:9px">
