@@ -895,6 +895,10 @@ window.Aether = (() => {
         return;
       }
       if (msg.type === "event") {
+        if (msg.name === "ui.sleep") {
+          document.body.dataset.anim = msg.data?.sleeping ? "0" : (state.config?.appearance?.animations ? "1" : "0");
+          return;
+        }
         if (msg.name === "telemetry.tick") {
           const prevInst = state.telemetry.instanceCount || 0;
           state.telemetry = msg.data;

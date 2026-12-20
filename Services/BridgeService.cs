@@ -278,6 +278,63 @@ public sealed class BridgeService
                 _backups.CreateSnapshot("before_dns", exe, _cfg.Config.Optimizer.Profile);
                 return _opt.SetDnsPreset(GetStr(payload, "preset", "auto"));
             }
+            case "optimizer.mmcss":
+            {
+                var vd = _ver.GetActiveVersionDir();
+                var exe = string.IsNullOrEmpty(vd) ? "" : Path.Combine(vd, "RobloxPlayerBeta.exe");
+                _backups.CreateSnapshot("before_mmcss", exe, _cfg.Config.Optimizer.Profile);
+                return _opt.ApplyMmcssGamingTweaks();
+            }
+            case "optimizer.qos":
+            {
+                var vd = _ver.GetActiveVersionDir();
+                var exe = string.IsNullOrEmpty(vd) ? "" : Path.Combine(vd, "RobloxPlayerBeta.exe");
+                _backups.CreateSnapshot("before_qos", exe, _cfg.Config.Optimizer.Profile);
+                var en = GetBool(payload, "enabled", true);
+                _cfg.Config.Optimizer.RobloxQosDscp46 = en;
+                _cfg.Save();
+                return _opt.ApplyQosDscp46(exe, en);
+            }
+            case "optimizer.deliveryOpt":
+            {
+                var vd = _ver.GetActiveVersionDir();
+                var exe = string.IsNullOrEmpty(vd) ? "" : Path.Combine(vd, "RobloxPlayerBeta.exe");
+                _backups.CreateSnapshot("before_delivery_opt", exe, _cfg.Config.Optimizer.Profile);
+                var dis = GetBool(payload, "disable", true);
+                _cfg.Config.Optimizer.DisableDeliveryOptP2p = dis;
+                _cfg.Save();
+                return _opt.ApplyDeliveryOptP2p(dis);
+            }
+            case "optimizer.wifiPower":
+            {
+                var vd = _ver.GetActiveVersionDir();
+                var exe = string.IsNullOrEmpty(vd) ? "" : Path.Combine(vd, "RobloxPlayerBeta.exe");
+                _backups.CreateSnapshot("before_wifi_power", exe, _cfg.Config.Optimizer.Profile);
+                var en = GetBool(payload, "enabled", true);
+                _cfg.Config.Optimizer.WifiMaxPerf = en;
+                _cfg.Save();
+                return _opt.ApplyWifiPowerMaxPerf(en);
+            }
+            case "optimizer.coreParking":
+            {
+                var vd = _ver.GetActiveVersionDir();
+                var exe = string.IsNullOrEmpty(vd) ? "" : Path.Combine(vd, "RobloxPlayerBeta.exe");
+                _backups.CreateSnapshot("before_core_parking", exe, _cfg.Config.Optimizer.Profile);
+                var dis = GetBool(payload, "disable", true);
+                _cfg.Config.Optimizer.DisableCoreParking = dis;
+                _cfg.Save();
+                return _opt.ApplyCoreParking(dis);
+            }
+            case "optimizer.weakVisuals":
+            {
+                var vd = _ver.GetActiveVersionDir();
+                var exe = string.IsNullOrEmpty(vd) ? "" : Path.Combine(vd, "RobloxPlayerBeta.exe");
+                _backups.CreateSnapshot("before_visuals", exe, _cfg.Config.Optimizer.Profile);
+                var dis = GetBool(payload, "disable", true);
+                _cfg.Config.Optimizer.DisableWinTransparency = dis;
+                _cfg.Save();
+                return _opt.ApplyWeakLaptopVisuals(dis);
+            }
             case "backup.list":
             {
                 var (adapter, dns) = BackupService.GetPrimaryAdapterDns();

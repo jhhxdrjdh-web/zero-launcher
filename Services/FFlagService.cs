@@ -107,7 +107,6 @@ public sealed class FFlagService
         {
             f["DFFlagTextureQualityOverrideEnabled"] = true;
             f["DFIntTextureQualityOverride"] = 0;
-            f["FIntRenderMaxTextureSize"] = 1;
         }
         else if (p.TextureQuality >= 0 && p.TextureQuality <= 3)
         {

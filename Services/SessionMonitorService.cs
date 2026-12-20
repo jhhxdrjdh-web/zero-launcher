@@ -67,6 +67,7 @@ public sealed class SessionMonitorService : IDisposable
     public LiveSessionState State { get; } = new();
     public volatile bool IsUiVisible = true;
     public event Action<LiveSessionState>? OnSessionChanged;
+    public event Action<bool>? OnRobloxRunningChanged;
     public event Action<object>? OnTelemetryTick;
     public event Action<LiveSessionState>? OnServerJoinedToast;
     public event Action<(bool running, int cpuPct, long rbxRamMb, int pingMs, string region, string gameName, long sessionSec)>? OnOverlayTick;
@@ -152,6 +153,7 @@ public sealed class SessionMonitorService : IDisposable
         {
             _log.Info("Monitor", $"Roblox process started (PID {mainPid})");
             _lastRpcRefresh = DateTime.MinValue;
+            OnRobloxRunningChanged?.Invoke(true);
         }
         if (hasNewPid && _cfg.Config.Optimizer.Enabled)
             _opt.ApplyLiveProcessTweaks();
@@ -178,6 +180,7 @@ public sealed class SessionMonitorService : IDisposable
             CloseAutoCloseHooks();
             ResetSessionFields();
             _log.Info("Monitor", "Roblox session ended — tweaks & hooks cleaned up");
+            OnRobloxRunningChanged?.Invoke(false);
             OnSessionChanged?.Invoke(State);
             if (_cfg.Config.Integrations.AutoRejoinEnabled && lastPid > 0)
                 OnAutoRejoinRequested?.Invoke((lastPid, lastJob));

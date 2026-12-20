@@ -648,11 +648,11 @@ window.ViewsCore = (() => {
     const mask = BigInt(opt.affinityMask || 0);
     const texLabels = ["Авто", "Минимум", "Низкое", "Среднее", "Высокое"];
     const profiles = [
-      { id: "quiet", name: "Тихий / Ноутбук", desc: "60 FPS, без нагрева и шума вентиляторов" },
-      { id: "potato", name: "Максимум FPS", desc: "DX10, Voxel, лёгкие текстуры, без теней и травы" },
-      { id: "esports", name: "Низкая задержка", desc: `${hz >= 120 ? hz - 3 : hz} FPS, 0.5ms таймер, сеть RakNet` },
-      { id: "balanced", name: "Сбалансированный", desc: `${hz} FPS под монитор, чистая графика без фризов` },
-      { id: "ultra", name: "Максимум графики", desc: "Future Phase 3, 4x MSAA, максимальная чёткость" }
+      { id: "weak_laptop", name: "Слабый ноутбук / iGPU", desc: "4–8 ГБ ОЗУ · сон лаунчера, прозрачность выкл, Wi-Fi Max Perf, безопасные FFlags" },
+      { id: "balanced", name: "Баланс", desc: `${hz} FPS под монитор, чистая графика без нагрева и фризов` },
+      { id: "potato", name: "Максимум FPS", desc: "High Priority, парковка ядер выкл (нагрев/батарея), Voxel, 0x MSAA" },
+      { id: "esports", name: "Низкая задержка", desc: `${hz >= 120 ? hz - 3 : hz} FPS, 0.5ms таймер, минимум input lag` },
+      { id: "quiet", name: "Тихий / Батарея", desc: "До 60 FPS, тихие вентиляторы и экономия заряда" }
     ];
 
     root.innerHTML = `
@@ -763,25 +763,37 @@ window.ViewsCore = (() => {
         const boostOn = !!(state.telemetry?.boostActive || (state.telemetry?.isRunning && opt.enabled));
         const sh = state.shaderCache;
         const dns = state.dnsBench || [];
-        const profNames = { none: "Без буста", quiet: "Тихий / Ноутбук", potato: "Максимум FPS", esports: "Низкая задержка", balanced: "Сбалансированный", ultra: "Максимум графики" };
+        const profNames = { none: "Без буста", weak_laptop: "Слабый ноутбук / iGPU", quiet: "Тихий / Батарея", potato: "Максимум FPS", esports: "Низкая задержка", balanced: "Баланс", ultra: "Максимум графики" };
         const grouped = {};
         (state.config.history || []).forEach(h => {
-          if (!h.avgPingMs && !h.avgRamMb && !h.avgCpuPct) return;
+          if (!h.avgPingMs && !h.avgRamMb && !h.avgCpuPct && !h.avgFps) return;
           const pk = h.optimizerProfile || "balanced";
-          if (!grouped[pk]) grouped[pk] = { count: 0, ping: 0, p95: 0, pingN: 0, ram: 0, ramN: 0, cpu: 0, cpuN: 0 };
+          if (!grouped[pk]) grouped[pk] = { count: 0, fps: 0, low1: 0, fpsN: 0, ping: 0, p95: 0, jitter: 0, maxPing: 0, pingN: 0, ram: 0, ramN: 0, cpu: 0, cpuN: 0 };
           grouped[pk].count++;
-          if (h.avgPingMs > 0) { grouped[pk].ping += h.avgPingMs; grouped[pk].p95 += (h.p95PingMs || h.avgPingMs); grouped[pk].pingN++; }
+          if (h.avgFps > 0) { grouped[pk].fps += h.avgFps; grouped[pk].low1 += (h.low1Fps || 0); grouped[pk].fpsN++; }
+          if (h.avgPingMs > 0) {
+            grouped[pk].ping += h.avgPingMs;
+            grouped[pk].p95 += (h.p95PingMs || h.avgPingMs);
+            grouped[pk].jitter += (h.jitterMs || Math.max(0, (h.p95PingMs || h.avgPingMs) - h.avgPingMs));
+            grouped[pk].maxPing = Math.max(grouped[pk].maxPing, h.maxPingMs || h.p95PingMs || h.avgPingMs);
+            grouped[pk].pingN++;
+          }
           if (h.avgRamMb > 0) { grouped[pk].ram += h.avgRamMb; grouped[pk].ramN++; }
           if (h.avgCpuPct > 0) { grouped[pk].cpu += h.avgCpuPct; grouped[pk].cpuN++; }
         });
         const compRows = Object.entries(grouped).map(([k, g]) => ({
           name: profNames[k] || k,
           count: g.count,
+          fps: g.fpsN > 0 ? Math.round(g.fps / g.fpsN) : 0,
+          low1: g.fpsN > 0 ? Math.round(g.low1 / g.fpsN) : 0,
           ping: g.pingN > 0 ? Math.round(g.ping / g.pingN) : 0,
-          p95: g.pingN > 0 ? Math.round(g.p95 / g.pingN) : 0,
+          jitter: g.pingN > 0 ? Math.round(g.jitter / g.pingN) : 0,
+          maxPing: g.maxPing,
           ram: g.ramN > 0 ? Math.round(g.ram / g.ramN) : 0,
           cpu: g.cpuN > 0 ? Math.round(g.cpu / g.cpuN) : 0
         }));
+        const pauseAppsList = ["Discord", "Spotify", "OneDrive", "Steam", "Telegram"];
+        const activePauseApps = new Set((opt.sessionPauseApps || []).map(x => String(x).toLowerCase()));
         const snaps = state.sysBackups || [];
         const isAdm = !!state.sysIsAdmin;
         const curDnsStr = (state.sysCurrentDns || []).length ? state.sysCurrentDns.join(", ") : "Авто (DHCP)";
@@ -840,26 +852,43 @@ window.ViewsCore = (() => {
               <label class="switch sm"><input type="checkbox" data-opt-b="switchPowerPlan" ${opt.switchPowerPlan ? "checked" : ""}><span></span></label>
             </div>
             <div class="set-row">
+              <div><div class="set-name">Усыплять лаунчер во время игры <span class="badge badge-live">Безопасно</span></div><div class="set-sub">Паузит CSS-анимации, прячет в трей и усыпляет WebView2 (~0% CPU/GPU)</div></div>
+              <label class="switch sm"><input type="checkbox" data-opt-b="sleepLauncherInGame" ${opt.sleepLauncherInGame ? "checked" : ""}><span></span></label>
+            </div>
+            <div class="set-row">
               <div><div class="set-name">Понижать приоритет браузеров <span class="badge badge-live">Безопасно</span></div><div class="set-sub">Без перезагрузки · Chrome/Edge/Opera → BelowNormal</div></div>
               <label class="switch sm"><input type="checkbox" data-opt-b="lowerBrowserPriority" ${opt.lowerBrowserPriority ? "checked" : ""}><span></span></label>
             </div>
           </div>
         </div>
+        <div class="set-row" style="margin-top:8px;padding-top:8px;border-top:1px solid var(--border)">
+          <div><div class="set-name">Режим игровой сессии (притормаживать на матч)</div><div class="set-sub">Понижает приоритет выбранных фоновых программ и возвращает после выхода</div></div>
+          <div class="flex-row" style="gap:6px;flex-wrap:wrap">
+            ${pauseAppsList.map(app => `<button class="btn btn-sm ${activePauseApps.has(app.toLowerCase()) ? "btn-primary" : ""}" data-pause-app="${app}">${app}</button>`).join("")}
+          </div>
+        </div>
       </div>
 
-      <!-- 2. Windows, GPU & Shader Cache -->
+      <!-- 2. Windows, GPU, MMCSS & Weak Laptop -->
       <div class="grid-2">
         <div class="card">
           <div class="card-head">
-            <div class="card-title"><svg class="ic"><use href="#i-cpu"/></svg>Windows и GPU (актуальный Roblox)</div>
+            <div class="card-title"><svg class="ic"><use href="#i-cpu"/></svg>Windows, iGPU и MMCSS</div>
             <button class="btn btn-sm" id="opt-reset-compat" title="Удалить записи из AppCompatFlags и UserGpuPreferences">Откатить</button>
           </div>
           <div class="set-row"><div><div class="set-name">Отключить Fullscreen Optimizations <span class="badge badge-live">Безопасно</span></div><div class="set-sub">Нужен перезапуск игры · привязывается к выбранной версии</div></div><label class="switch sm"><input type="checkbox" data-opt-b="disableFullscreenOptimizations" ${opt.disableFullscreenOptimizations ? "checked" : ""}><span></span></label></div>
+          <div class="set-row"><div><div class="set-name">Оптимизации для оконных игр <span class="badge badge-live">Безопасно</span></div><div class="set-sub">SwapEffectUpgradeEnable (Win 11) · откат по кнопке «Откатить»</div></div><label class="switch sm"><input type="checkbox" data-opt-b="windowedGameOptimizations" ${opt.windowedGameOptimizations ? "checked" : ""}><span></span></label></div>
           <div class="set-row"><div><div class="set-name">High-DPI Scaling Override <span class="badge badge-live">Безопасно</span></div><div class="set-sub">Нужен перезапуск игры · чёткий рендер без мыла</div></div><label class="switch sm"><input type="checkbox" data-opt-b="highDpiOverride" ${opt.highDpiOverride !== false ? "checked" : ""}><span></span></label></div>
-          <div class="set-row"><div><div class="set-name">Дискретная GPU (High-Performance) <span class="badge badge-live">Безопасно</span></div><div class="set-sub">Нужен перезапуск игры · DirectX UserGpuPreferences</div></div><label class="switch sm"><input type="checkbox" data-opt-b="highPerfGpuRegistry" ${opt.highPerfGpuRegistry ? "checked" : ""}><span></span></label></div>
-          <div class="set-row"><div><div class="set-name">Отключить запись фона (Game DVR) <span class="badge badge-live">Безопасно</span></div><div class="set-sub">Без перезагрузки · экономит CPU/GPU в фоне</div></div><label class="switch sm"><input type="checkbox" data-opt-b="disableGameDvr" ${opt.disableGameDvr ? "checked" : ""}><span></span></label></div>
+          <div class="set-row"><div><div class="set-name">Дискретная GPU (High-Performance) <span class="badge badge-live">Безопасно</span></div><div class="set-sub">Авто-перепривязка при обновлении версии Roblox</div></div><label class="switch sm"><input type="checkbox" data-opt-b="highPerfGpuRegistry" ${opt.highPerfGpuRegistry ? "checked" : ""}><span></span></label></div>
+          <div class="set-row"><div><div class="set-name">Отключить Xbox Game DVR <span class="badge badge-live">Безопасно</span></div><div class="set-sub">Без перезагрузки · убирает фоновый захват экрана</div></div><label class="switch sm"><input type="checkbox" data-opt-b="disableGameDvr" ${opt.disableGameDvr ? "checked" : ""}><span></span></label></div>
+          <div class="set-row"><div><div class="set-name">Отключить прозрачность Windows <span class="badge badge-live">iGPU</span></div><div class="set-sub">Снижает нагрузку DWM на слабых ноутбуках</div></div><label class="switch sm"><input type="checkbox" id="opt-weak-transp" ${opt.disableWinTransparency ? "checked" : ""}><span></span></label></div>
+          <div class="set-row"><div><div class="set-name">Парковка ядер CPU выкл <span class="badge badge-warn">Нагрев/Батарея</span></div><div class="set-sub">Рекомендуется только для «Максимум FPS» от сети</div></div><label class="switch sm"><input type="checkbox" id="opt-core-park" ${opt.disableCoreParking ? "checked" : ""}><span></span></label></div>
           <div class="set-row">
-            <div><div class="set-name">Очистка оперативной памяти <span class="badge badge-live">Вручную</span></div><div class="set-sub">Без фонового тримминга во время игры — только по клику</div></div>
+            <div><div class="set-name">MMCSS Games High + NetworkThrottling <span class="badge badge-warn">Админ</span></div><div class="set-sub">GPU Priority=8, Priority=6, SystemResponsiveness=10</div></div>
+            <button class="btn btn-sm" id="opt-mmcss-apply">Применить</button>
+          </div>
+          <div class="set-row">
+            <div><div class="set-name">Очистка Working Set (RAM) <span class="badge badge-live">Вручную</span></div><div class="set-sub">Без фонового тримминга во время игры — только по клику</div></div>
             <button class="btn btn-sm" id="opt-trim-ram-now">Сжать RAM</button>
           </div>
         </div>
@@ -899,16 +928,19 @@ window.ViewsCore = (() => {
         </div>
       </div>
 
-      <!-- 3. Safe DNS Selector & Benchmark -->
+      <!-- 3. Ping, Wi-Fi, QoS & Safe DNS -->
       <div class="grid-2">
         <div class="card">
           <div class="card-head">
-            <div class="card-title"><svg class="ic"><use href="#i-globe"/></svg>Безопасный DNS и сеть <span class="badge badge-warn">Нужен админ</span></div>
+            <div class="card-title"><svg class="ic"><use href="#i-globe"/></svg>Пинг, Wi-Fi и сеть (без поломки VPN)</div>
             <span class="mono" style="font-size:10.5px;color:var(--text-3)">${esc(curDnsStr)}</span>
           </div>
-          <div class="set-sub" style="margin-bottom:8px">Быстрое переключение системного DNS (с авто-снапшотом и откатом на Авто). Без рискованных скрытых твиков.</div>
-          <div class="flex-row" style="gap:6px;flex-wrap:wrap;margin-bottom:10px">
-            ${[["auto","Авто (DHCP)"],["cloudflare","Cloudflare 1.1.1.1"],["google","Google 8.8.8.8"],["quad9","Quad9 9.9.9.9"]].map(([k,l]) => `<button class="btn btn-sm" data-dns-set="${k}">${l}</button>`).join("")}
+          <div class="set-row"><div><div class="set-name">Wi-Fi: Максимальная производительность <span class="badge badge-live">Ноутбук</span></div><div class="set-sub">Убирает лаги энергосбережения Wi-Fi в схеме питания</div></div><label class="switch sm"><input type="checkbox" id="opt-wifi-max" ${opt.wifiMaxPerf ? "checked" : ""}><span></span></label></div>
+          <div class="set-row"><div><div class="set-name">Пауза фонового скана Wi-Fi на матч <span class="badge badge-live">Сессия</span></div><div class="set-sub">Через wlanapi.dll с авто-возвратом после выхода из Roblox</div></div><label class="switch sm"><input type="checkbox" data-opt-b="wifiDisableBgScan" ${opt.wifiDisableBgScan ? "checked" : ""}><span></span></label></div>
+          <div class="set-row"><div><div class="set-name">Политика QoS DSCP 46 для Roblox <span class="badge badge-warn">Админ</span></div><div class="set-sub">Приоритет трафика RobloxPlayerBeta.exe без вмешательства в VPN</div></div><label class="switch sm"><input type="checkbox" id="opt-qos-dscp" ${opt.robloxQosDscp46 ? "checked" : ""}><span></span></label></div>
+          <div class="set-row"><div><div class="set-name">Отключить Delivery Optimization P2P <span class="badge badge-warn">Админ</span></div><div class="set-sub">Windows не раздаёт обновления другим ПК во время игры</div></div><label class="switch sm"><input type="checkbox" id="opt-do-p2p" ${opt.disableDeliveryOptP2p ? "checked" : ""}><span></span></label></div>
+          <div class="flex-row" style="gap:6px;flex-wrap:wrap;margin:10px 0 8px">
+            ${[["auto","DNS Авто"],["cloudflare","Cloudflare 1.1.1.1"],["google","Google 8.8.8.8"],["quad9","Quad9 9.9.9.9"]].map(([k,l]) => `<button class="btn btn-sm" data-dns-set="${k}">${l}</button>`).join("")}
           </div>
           <div class="flex-row" style="gap:7px;flex-wrap:wrap">
             <button class="btn btn-sm" id="opt-flush-dns"><svg class="ic-sm"><use href="#i-refresh"/></svg>Сбросить кэш DNS</button>
@@ -942,25 +974,28 @@ window.ViewsCore = (() => {
       <div class="card">
         <div class="card-head">
           <div class="card-title"><svg class="ic"><use href="#i-eye"/></svg>Эффект оптимизации (До / После)</div>
-          <span class="badge">${snaps.length ? `Снапшот: ${esc(snaps[0].label)}` : "Нет снапшота"}</span>
+          <div class="flex-row" style="gap:6px;flex-wrap:wrap">
+            ${opt.lastFreedRamMb > 0 ? `<span class="badge badge-live">Освобождено ОЗУ: ${opt.lastFreedRamMb} МБ</span>` : ""}
+            <span class="badge">${snaps.length ? `Снапшот: ${esc(snaps[0].label)}` : "Нет снапшота"}</span>
+          </div>
         </div>
         ${compRows.length ? `
-          <div class="tbl-wrap" style="max-height:190px">
+          <div class="tbl-wrap" style="max-height:200px">
             <table class="tbl">
-              <thead><tr><th>Пресет</th><th>Источник</th><th>Сессий</th><th>Средний пинг</th><th>95% пинг</th><th>RAM Roblox</th><th style="text-align:right">CPU</th></tr></thead>
+              <thead><tr><th>Пресет</th><th>Источник</th><th>FPS / 1% Low</th><th>Пинг</th><th>Джиттер / Макс</th><th>RAM Roblox</th><th style="text-align:right">CPU</th></tr></thead>
               <tbody>
                 ${compRows.map(r => `<tr>
-                  <td><strong>${esc(r.name)}</strong></td>
+                  <td><strong>${esc(r.name)}</strong> <span class="set-sub">(${r.count})</span></td>
                   <td><span class="badge badge-live">Сессия</span></td>
-                  <td class="mono">${r.count}</td>
+                  <td class="mono">${r.fps > 0 ? `${r.fps}${r.low1 > 0 ? ` / ${r.low1}` : ""}` : "—"}</td>
                   <td class="mono" style="color:${r.ping > 0 && r.ping < 80 ? "var(--ok)" : "var(--text-2)"};font-weight:700">${r.ping > 0 ? r.ping + " ms" : "—"}</td>
-                  <td class="mono">${r.p95 > 0 ? r.p95 + " ms" : "—"}</td>
+                  <td class="mono">${r.maxPing > 0 ? `±${r.jitter} / ${r.maxPing} ms` : "—"}</td>
                   <td class="mono">${r.ram > 0 ? r.ram + " МБ" : "—"}</td>
                   <td class="mono" style="text-align:right">${r.cpu > 0 ? r.cpu + "%" : "—"}</td>
                 </tr>`).join("")}
               </tbody>
             </table>
-          </div>` : `<div class="card-desc">Сравнение появится автоматически после завершённых игровых сессий в Roblox — лаунчер сохранит реальный пинг (средний / 95%), RAM Roblox, CPU и привязку к снапшоту.</div>`}
+          </div>` : `<div class="card-desc">Сравнение появится автоматически после завершённых игровых сессий в Roblox — лаунчер покажет FPS / 1% Low, пинг, джиттер, освобождённую ОЗУ и активный снапшот.</div>`}
       </div>`;
       })()}`;
 
@@ -1023,8 +1058,54 @@ window.ViewsCore = (() => {
       const trimBtn = root.querySelector("#opt-trim-ram-now");
       if (trimBtn) trimBtn.onclick = async () => {
         const r = await A().invoke("optimizer.trimRam");
+        if (r.count > 0) { opt.lastFreedRamMb = r.freedMb; A().renderView(); }
         A().toast(r.count > 0 ? `Освобождено ${r.freedMb} МБ у ${r.count} окон Roblox` : "Roblox сейчас не запущен", r.count > 0 ? "ok" : "info");
       };
+      const weakTr = root.querySelector("#opt-weak-transp");
+      if (weakTr) weakTr.onchange = async (e) => {
+        opt.disableWinTransparency = e.target.checked;
+        const r = await A().invoke("optimizer.weakVisuals", { disable: e.target.checked });
+        A().toast(r.message || "Готово", r.ok ? "ok" : "warn");
+      };
+      const corePark = root.querySelector("#opt-core-park");
+      if (corePark) corePark.onchange = async (e) => {
+        opt.disableCoreParking = e.target.checked;
+        const r = await A().invoke("optimizer.coreParking", { disable: e.target.checked });
+        A().toast(r.message || "Готово", r.ok ? "ok" : "warn");
+      };
+      const mmcssBtn = root.querySelector("#opt-mmcss-apply");
+      if (mmcssBtn) mmcssBtn.onclick = async () => {
+        const r = await A().invoke("optimizer.mmcss");
+        A().toast(r.message || "Готово", r.ok ? "ok" : "warn");
+      };
+      const wifiMax = root.querySelector("#opt-wifi-max");
+      if (wifiMax) wifiMax.onchange = async (e) => {
+        opt.wifiMaxPerf = e.target.checked;
+        const r = await A().invoke("optimizer.wifiPower", { enabled: e.target.checked });
+        A().toast(r.message || "Готово", r.ok ? "ok" : "warn");
+      };
+      const qosDscp = root.querySelector("#opt-qos-dscp");
+      if (qosDscp) qosDscp.onchange = async (e) => {
+        opt.robloxQosDscp46 = e.target.checked;
+        const r = await A().invoke("optimizer.qos", { enabled: e.target.checked });
+        if (!r.ok) { e.target.checked = !e.target.checked; opt.robloxQosDscp46 = e.target.checked; }
+        A().toast(r.message || "Готово", r.ok ? "ok" : "warn");
+      };
+      const doP2p = root.querySelector("#opt-do-p2p");
+      if (doP2p) doP2p.onchange = async (e) => {
+        opt.disableDeliveryOptP2p = e.target.checked;
+        const r = await A().invoke("optimizer.deliveryOpt", { disable: e.target.checked });
+        if (!r.ok) { e.target.checked = !e.target.checked; opt.disableDeliveryOptP2p = e.target.checked; }
+        A().toast(r.message || "Готово", r.ok ? "ok" : "warn");
+      };
+      root.querySelectorAll("[data-pause-app]").forEach(b => b.onclick = () => {
+        const app = b.dataset.pauseApp;
+        opt.sessionPauseApps = Array.isArray(opt.sessionPauseApps) ? opt.sessionPauseApps : [];
+        const idx = opt.sessionPauseApps.findIndex(x => x.toLowerCase() === app.toLowerCase());
+        if (idx >= 0) opt.sessionPauseApps.splice(idx, 1); else opt.sessionPauseApps.push(app);
+        A().saveConfig(true);
+        A().renderView();
+      });
       root.querySelectorAll("[data-dns-set]").forEach(b => b.onclick = async () => {
         const r = await A().invoke("optimizer.setDns", { preset: b.dataset.dnsSet });
         A().toast(r.message || "Готово", r.ok ? "ok" : "warn");

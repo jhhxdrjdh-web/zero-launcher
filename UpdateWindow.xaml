@@ -109,7 +109,7 @@
                         <TextBlock x:Name="TitleText" Text="Доступно обновление" FontWeight="Bold" FontSize="17" Foreground="#0F172A" />
                         <WrapPanel Margin="0,6,0,0" VerticalAlignment="Center">
                             <Border x:Name="CurVerPill" Height="22" Background="#D6FFFFFF" BorderBrush="#1F0F172A" BorderThickness="1" CornerRadius="6" Padding="7,0" Margin="0,0,5,0">
-                                <TextBlock x:Name="CurVerText" Text="v2.0" FontFamily="Consolas" FontSize="11" Foreground="#475569" VerticalAlignment="Center" Typography.NumeralAlignment="Tabular" />
+                                <TextBlock x:Name="CurVerText" Text="v2.1" FontFamily="Consolas" FontSize="11" Foreground="#475569" VerticalAlignment="Center" Typography.NumeralAlignment="Tabular" />
                             </Border>
                             <TextBlock x:Name="ArrowText" Text="→" FontSize="11.5" Foreground="#64748B" Margin="0,0,5,0" VerticalAlignment="Center" />
                             <Border x:Name="NewVerPill" Height="22" Background="#2563EB" BorderBrush="#2563EB" BorderThickness="1" CornerRadius="6" Padding="8,0" Margin="0,0,6,0">

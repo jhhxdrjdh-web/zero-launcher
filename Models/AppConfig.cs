@@ -83,6 +83,17 @@ public sealed class OptimizerSettings
     public bool AutoFixImages { get; set; } = true;
     public bool ReduceBackgroundBloat { get; set; } = true;
     public bool LowerBrowserPriority { get; set; } = false;
+    public bool SleepLauncherInGame { get; set; } = false;
+    public bool DisableCoreParking { get; set; } = false;
+    public bool ApplyMmcssGaming { get; set; } = false;
+    public bool WifiMaxPerf { get; set; } = false;
+    public bool WifiDisableBgScan { get; set; } = false;
+    public bool RobloxQosDscp46 { get; set; } = false;
+    public bool DisableDeliveryOptP2p { get; set; } = false;
+    public bool DisableWinTransparency { get; set; } = false;
+    public bool WindowedGameOptimizations { get; set; } = false;
+    public List<string> SessionPauseApps { get; set; } = new();
+    public double LastFreedRamMb { get; set; } = 0;
 }
 
 public sealed class FFlagSettings
@@ -335,8 +346,13 @@ public sealed class SessionRecord
     public string OptimizerProfile { get; set; } = "";
     public int AvgPingMs { get; set; } = 0;
     public int P95PingMs { get; set; } = 0;
+    public int JitterMs { get; set; } = 0;
+    public int MaxPingMs { get; set; } = 0;
+    public int AvgFps { get; set; } = 0;
+    public int Low1Fps { get; set; } = 0;
     public int AvgRamMb { get; set; } = 0;
     public int AvgCpuPct { get; set; } = 0;
+    public string SnapshotLabel { get; set; } = "";
 }
 
 public sealed class RobloxVersionInfo

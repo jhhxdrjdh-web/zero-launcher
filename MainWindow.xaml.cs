@@ -321,6 +321,8 @@ public partial class MainWindow : Window
         _trayPopup.ShowAtCursor();
     }
 
+    private bool _autoSleptForGame;
+
     public void HideToTray()
     {
         Dispatcher.Invoke(() =>
@@ -335,6 +337,7 @@ public partial class MainWindow : Window
     {
         Dispatcher.Invoke(() =>
         {
+            _autoSleptForGame = false;
             _suspendCts?.Cancel();
             _app.Monitor.IsUiVisible = true;
             if (_isSuspended && _webReady)
@@ -345,6 +348,7 @@ public partial class MainWindow : Window
             Show();
             if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
             Activate();
+            PushEvent("ui.sleep", new { sleeping = false });
         });
     }
 
@@ -405,6 +409,19 @@ public partial class MainWindow : Window
         _app.Versions.OnDownloadProgress += p => PushEvent("version.progress", p);
         _app.Monitor.OnTelemetryTick += t => PushEvent("telemetry.tick", t);
         _app.Monitor.OnSessionChanged += s => PushEvent("session.update", s);
+        _app.Monitor.OnRobloxRunningChanged += running =>
+        {
+            if (running && _app.Config.Config.Optimizer.SleepLauncherInGame)
+            {
+                _autoSleptForGame = true;
+                PushEvent("ui.sleep", new { sleeping = true });
+                HideToTray();
+            }
+            else if (!running && _autoSleptForGame)
+            {
+                RestoreFromTray();
+            }
+        };
         _app.Monitor.OnAutoRejoinRequested += target =>
         {
             _ = _app.Launcher.LaunchRobloxAsync(placeId: target.placeId, jobId: target.jobId);

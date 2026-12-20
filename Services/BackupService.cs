@@ -25,6 +25,16 @@ public sealed class SystemSnapshot
     public string AdapterName { get; set; } = "";
     public string DnsMode { get; set; } = "auto";
     public List<string> DnsServers { get; set; } = new();
+    public int? SystemResponsiveness { get; set; }
+    public int? NetworkThrottlingIndex { get; set; }
+    public int? GamesGpuPriority { get; set; }
+    public int? GamesPriority { get; set; }
+    public string? GamesSchedulingCategory { get; set; }
+    public int? DeliveryOptMode { get; set; }
+    public int? EnableTransparency { get; set; }
+    public bool HadRobloxQosPolicy { get; set; }
+    public int? WifiAcIndex { get; set; }
+    public int? WifiDcIndex { get; set; }
 }
 
 public sealed class BackupService
@@ -80,7 +90,17 @@ public sealed class BackupService
             GameDvrEnabled = ReadRegInt(Registry.CurrentUser, @"System\GameConfigStore", "GameDVR_Enabled"),
             AdapterName = adapterName,
             DnsServers = dnsServers,
-            DnsMode = dnsServers.Count == 0 ? "auto" : string.Join(",", dnsServers)
+            DnsMode = dnsServers.Count == 0 ? "auto" : string.Join(",", dnsServers),
+            SystemResponsiveness = ReadRegInt(Registry.LocalMachine, @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile", "SystemResponsiveness"),
+            NetworkThrottlingIndex = ReadRegInt(Registry.LocalMachine, @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile", "NetworkThrottlingIndex"),
+            GamesGpuPriority = ReadRegInt(Registry.LocalMachine, @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile\Tasks\Games", "GPU Priority"),
+            GamesPriority = ReadRegInt(Registry.LocalMachine, @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile\Tasks\Games", "Priority"),
+            GamesSchedulingCategory = ReadRegString(Registry.LocalMachine, @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile\Tasks\Games", "Scheduling Category"),
+            DeliveryOptMode = ReadRegInt(Registry.LocalMachine, @"SOFTWARE\Policies\Microsoft\Windows\DeliveryOptimization", "DODownloadMode"),
+            EnableTransparency = ReadRegInt(Registry.CurrentUser, @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "EnableTransparency"),
+            HadRobloxQosPolicy = KeyExists(Registry.LocalMachine, @"SOFTWARE\Policies\Microsoft\Windows\QoS\LumiRobloxQoS"),
+            WifiAcIndex = QueryPowerSettingIndex("19cbb8fa-5279-450e-9fac-8a3d5fedd0c1", "12bbebe6-58d6-4636-95bb-3217ef867c1a", ac: true),
+            WifiDcIndex = QueryPowerSettingIndex("19cbb8fa-5279-450e-9fac-8a3d5fedd0c1", "12bbebe6-58d6-4636-95bb-3217ef867c1a", ac: false)
         };
 
         File.WriteAllText(Path.Combine(dir, "snapshot.json"), JsonSerializer.Serialize(snap, JsonOpts));
@@ -127,6 +147,25 @@ public sealed class BackupService
             WriteRegInt(Registry.CurrentUser, @"Software\Microsoft\GameBar", "AutoGameModeEnabled", snap.AutoGameModeEnabled);
             WriteRegInt(Registry.CurrentUser, @"Software\Microsoft\Windows\CurrentVersion\GameDVR", "AppCaptureEnabled", snap.AppCaptureEnabled);
             WriteRegInt(Registry.CurrentUser, @"System\GameConfigStore", "GameDVR_Enabled", snap.GameDvrEnabled);
+            WriteRegInt(Registry.CurrentUser, @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "EnableTransparency", snap.EnableTransparency);
+
+            if (snap.WifiAcIndex.HasValue)
+                RunCmd("powercfg", $"/setacvalueindex scheme_current 19cbb8fa-5279-450e-9fac-8a3d5fedd0c1 12bbebe6-58d6-4636-95bb-3217ef867c1a {snap.WifiAcIndex.Value}");
+            if (snap.WifiDcIndex.HasValue)
+                RunCmd("powercfg", $"/setdcvalueindex scheme_current 19cbb8fa-5279-450e-9fac-8a3d5fedd0c1 12bbebe6-58d6-4636-95bb-3217ef867c1a {snap.WifiDcIndex.Value}");
+            if (snap.WifiAcIndex.HasValue || snap.WifiDcIndex.HasValue)
+                RunCmd("powercfg", "/setactive scheme_current");
+
+            if (IsAdmin())
+            {
+                WriteRegInt(Registry.LocalMachine, @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile", "SystemResponsiveness", snap.SystemResponsiveness);
+                WriteRegInt(Registry.LocalMachine, @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile", "NetworkThrottlingIndex", snap.NetworkThrottlingIndex);
+                WriteRegInt(Registry.LocalMachine, @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile\Tasks\Games", "GPU Priority", snap.GamesGpuPriority);
+                WriteRegInt(Registry.LocalMachine, @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile\Tasks\Games", "Priority", snap.GamesPriority);
+                WriteRegString(Registry.LocalMachine, @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile\Tasks\Games", "Scheduling Category", snap.GamesSchedulingCategory);
+                WriteRegInt(Registry.LocalMachine, @"SOFTWARE\Policies\Microsoft\Windows\DeliveryOptimization", "DODownloadMode", snap.DeliveryOptMode);
+                if (!snap.HadRobloxQosPolicy) DeleteSubKeySafe(Registry.LocalMachine, @"SOFTWARE\Policies\Microsoft\Windows\QoS\LumiRobloxQoS");
+            }
 
             if (!string.IsNullOrWhiteSpace(snap.RobloxExePath))
             {
@@ -161,6 +200,22 @@ public sealed class BackupService
             WriteRegInt(Registry.CurrentUser, @"Software\Microsoft\GameBar", "AutoGameModeEnabled", 1);
             WriteRegInt(Registry.CurrentUser, @"Software\Microsoft\Windows\CurrentVersion\GameDVR", "AppCaptureEnabled", 1);
             WriteRegInt(Registry.CurrentUser, @"System\GameConfigStore", "GameDVR_Enabled", 1);
+            WriteRegInt(Registry.CurrentUser, @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "EnableTransparency", 1);
+            RunCmd("powercfg", "/setacvalueindex scheme_current 19cbb8fa-5279-450e-9fac-8a3d5fedd0c1 12bbebe6-58d6-4636-95bb-3217ef867c1a 0");
+            RunCmd("powercfg", "/setdcvalueindex scheme_current 19cbb8fa-5279-450e-9fac-8a3d5fedd0c1 12bbebe6-58d6-4636-95bb-3217ef867c1a 2");
+            RunCmd("powercfg", "/setacvalueindex scheme_current 54533251-82be-4824-96c1-47b60b740d00 0cc5b647-c1df-4637-891a-dec35c318583 5");
+            RunCmd("powercfg", "/setactive scheme_current");
+
+            if (IsAdmin())
+            {
+                WriteRegInt(Registry.LocalMachine, @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile", "SystemResponsiveness", 20);
+                WriteRegInt(Registry.LocalMachine, @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile", "NetworkThrottlingIndex", 10);
+                WriteRegInt(Registry.LocalMachine, @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile\Tasks\Games", "GPU Priority", 8);
+                WriteRegInt(Registry.LocalMachine, @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile\Tasks\Games", "Priority", 2);
+                WriteRegString(Registry.LocalMachine, @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile\Tasks\Games", "Scheduling Category", "Medium");
+                WriteRegInt(Registry.LocalMachine, @"SOFTWARE\Policies\Microsoft\Windows\DeliveryOptimization", "DODownloadMode", null);
+                DeleteSubKeySafe(Registry.LocalMachine, @"SOFTWARE\Policies\Microsoft\Windows\QoS\LumiRobloxQoS");
+            }
 
             if (!string.IsNullOrWhiteSpace(robloxExePath))
             {
@@ -240,6 +295,30 @@ public sealed class BackupService
             foreach (var d in dirs) try { Directory.Delete(d, true); } catch { }
         }
         catch { }
+    }
+
+    private static bool KeyExists(RegistryKey root, string path)
+    {
+        try { using var k = root.OpenSubKey(path); return k != null; } catch { return false; }
+    }
+
+    private static void DeleteSubKeySafe(RegistryKey root, string path)
+    {
+        try { root.DeleteSubKeyTree(path, false); } catch { }
+    }
+
+    private static int? QueryPowerSettingIndex(string subGroupGuid, string settingGuid, bool ac)
+    {
+        try
+        {
+            var outp = RunCmd("powercfg", $"/query scheme_current {subGroupGuid} {settingGuid}");
+            var rx = ac ? @"0x([0-9a-fA-F]{8})" : @"0x([0-9a-fA-F]{8})";
+            var matches = Regex.Matches(outp, rx);
+            if (matches.Count >= 2)
+                return Convert.ToInt32(matches[ac ? matches.Count - 2 : matches.Count - 1].Groups[1].Value, 16);
+        }
+        catch { }
+        return null;
     }
 
     private static string? ReadRegString(RegistryKey root, string path, string? name)

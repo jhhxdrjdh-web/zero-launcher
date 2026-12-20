@@ -21,6 +21,30 @@ public sealed class OptimizerService
     [DllImport("ntdll.dll")]
     private static extern int NtSetTimerResolution(uint desiredResolution, bool setResolution, out uint currentResolution);
 
+    [DllImport("winmm.dll")]
+    private static extern uint timeBeginPeriod(uint uPeriod);
+
+    [DllImport("winmm.dll")]
+    private static extern uint timeEndPeriod(uint uPeriod);
+
+    [DllImport("wlanapi.dll")]
+    private static extern uint WlanOpenHandle(uint dwClientVersion, IntPtr pReserved, out uint pdwNegotiatedVersion, out IntPtr phClientHandle);
+
+    [DllImport("wlanapi.dll")]
+    private static extern uint WlanCloseHandle(IntPtr hClientHandle, IntPtr pReserved);
+
+    [DllImport("wlanapi.dll")]
+    private static extern uint WlanEnumInterfaces(IntPtr hClientHandle, IntPtr pReserved, out IntPtr ppInterfaceList);
+
+    [DllImport("wlanapi.dll")]
+    private static extern uint WlanSetInterface(IntPtr hClientHandle, ref Guid pInterfaceGuid, int opCode, uint dwDataSize, IntPtr pData, IntPtr pReserved);
+
+    [DllImport("wlanapi.dll")]
+    private static extern void WlanFreeMemory(IntPtr pMemory);
+
+    private bool _mmTimer1MsActive;
+    private readonly List<Guid> _wifiScanDisabledGuids = new();
+
     [DllImport("psapi.dll")]
     private static extern bool EmptyWorkingSet(IntPtr hProcess);
 
@@ -214,10 +238,15 @@ public sealed class OptimizerService
         var vramTxt = vramGb > 0 ? $" {vramGb} ГБ" : "";
         var summary = $"{tag}: {s.GpuName}{vramTxt} · {s.LogicalCores}T · {ramGb} ГБ RAM · {resTag} @ {hz}Hz (оценка {total}/100)";
 
-        if (isIntegrated || ramGb < 8 || total < 34)
+        if (isIntegrated || ramGb <= 8 || (isLaptop && total < 42))
+        {
+            s.RecommendedProfile = "weak_laptop";
+            s.RecommendationReason = $"{summary} → «Слабый ноутбук / iGPU» (сон лаунчера, прозрачность выкл, Wi-Fi Max Perf, {Math.Min(hz, 90)} FPS).";
+        }
+        else if (total < 34)
         {
             s.RecommendedProfile = "potato";
-            s.RecommendationReason = $"{summary} → «Максимум FPS» ({Math.Min(hz, 120)} FPS, D3D10, Voxel, лёгкие текстуры).";
+            s.RecommendationReason = $"{summary} → «Максимум FPS» ({Math.Min(hz, 120)} FPS, D3D11, Voxel, лёгкие текстуры).";
         }
         else if (hz >= 144 && total >= 50)
         {
@@ -262,11 +291,34 @@ public sealed class OptimizerService
 
         switch (chosen)
         {
+            case "weak_laptop":
+                opt.ProcessPriority = "High";
+                opt.TimerResolution05Ms = false;
+                opt.SwitchPowerPlan = false;
+                opt.DisableCoreParking = false;
+                opt.CustomAffinity = false;
+                opt.SleepLauncherInGame = true;
+                opt.DisableWinTransparency = true;
+                opt.WifiMaxPerf = true;
+                opt.LowerBrowserPriority = true;
+                opt.FpsPreset = "match_hz";
+                ff.RenderingApi = "d3d11";
+                ff.UnlockFps = true; ff.FpsCap = Math.Min(hz, 90);
+                ff.LightingMode = "voxel"; ff.TextureQuality = 1; ff.MsaaLevel = "0";
+                ff.DisableTextures = false;
+                ff.DisablePostFx = true; ff.DisablePlayerShadows = true; ff.DisableGrass = true;
+                ff.GraySky = false; ff.LowPolyMeshes = false; ff.PauseVoxelizer = false;
+                ff.DisableTelemetry = true; ff.DisableAds = true; ff.AltEnterFullscreen = true;
+                break;
+
             case "quiet":
                 opt.ProcessPriority = "Normal";
                 opt.TimerResolution05Ms = false;
                 opt.SwitchPowerPlan = false;
+                opt.DisableCoreParking = false;
                 opt.CustomAffinity = false;
+                opt.SleepLauncherInGame = isLaptop;
+                opt.WifiMaxPerf = true;
                 opt.FpsPreset = "quiet_60";
                 ff.RenderingApi = "d3d11";
                 ff.UnlockFps = true; ff.FpsCap = Math.Min(hz, 60);
@@ -277,14 +329,16 @@ public sealed class OptimizerService
                 break;
 
             case "potato":
-                opt.ProcessPriority = "AboveNormal";
-                opt.TimerResolution05Ms = false;
+                opt.ProcessPriority = "High";
+                opt.TimerResolution05Ms = true;
                 opt.SwitchPowerPlan = true;
+                opt.DisableCoreParking = true;
                 opt.CustomAffinity = false;
                 opt.FpsPreset = "match_hz";
-                ff.RenderingApi = "d3d10";
+                ff.RenderingApi = "d3d11";
                 ff.UnlockFps = true; ff.FpsCap = Math.Min(hz, 144);
                 ff.LightingMode = "voxel"; ff.TextureQuality = 0; ff.MsaaLevel = "0";
+                ff.DisableTextures = false;
                 ff.DisablePostFx = true; ff.DisablePlayerShadows = true; ff.DisableGrass = true;
                 ff.GraySky = true; ff.LowPolyMeshes = true; ff.PauseVoxelizer = true;
                 ff.DisableTelemetry = true; ff.DisableAds = true; ff.AltEnterFullscreen = true;
@@ -346,6 +400,9 @@ public sealed class OptimizerService
         }
 
         ApplyWindowsGamingTweaks();
+        ApplyWeakLaptopVisuals(opt.Enabled && opt.DisableWinTransparency);
+        if (opt.Enabled && opt.WifiMaxPerf) ApplyWifiPowerMaxPerf(true);
+        if (opt.Enabled && opt.DisableCoreParking && chosen == "potato") ApplyCoreParking(true);
         _cfg.Save();
         if (!string.IsNullOrEmpty(activeVersionDir))
             ApplyRegistryTweaks(Path.Combine(activeVersionDir, "RobloxPlayerBeta.exe"));
@@ -441,7 +498,12 @@ public sealed class OptimizerService
             finally { p.Dispose(); }
         }
         var freedMb = Math.Max(0, (before - after) / 1048576.0);
-        if (count > 0) _log.Ok("Optimizer", $"RAM Trim: освобождено {freedMb:F1} МБ у {count} проц. Roblox");
+        if (count > 0)
+        {
+            _cfg.Config.Optimizer.LastFreedRamMb = Math.Round(freedMb, 1);
+            _cfg.Save();
+            _log.Ok("Optimizer", $"RAM Trim: освобождено {freedMb:F1} МБ у {count} проц. Roblox");
+        }
         return new { count, freedMb = Math.Round(freedMb, 1), afterMb = Math.Round(after / 1048576.0, 1) };
     }
 
@@ -673,8 +735,11 @@ public sealed class OptimizerService
         try
         {
             using var gpuKey = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\DirectX\UserGpuPreferences");
-            if (opt.Enabled && opt.HighPerfGpuRegistry)
-                gpuKey?.SetValue(robloxExePath, "GpuPreference=2;", RegistryValueKind.String);
+            var parts = new List<string>();
+            if (opt.Enabled && opt.HighPerfGpuRegistry) parts.Add("GpuPreference=2");
+            if (opt.Enabled && opt.WindowedGameOptimizations) parts.Add("SwapEffectUpgradeEnable=1");
+            if (parts.Count > 0)
+                gpuKey?.SetValue(robloxExePath, string.Join(";", parts) + ";", RegistryValueKind.String);
             else
                 gpuKey?.DeleteValue(robloxExePath, false);
         }
@@ -694,15 +759,167 @@ public sealed class OptimizerService
         catch (Exception ex) { _log.Warn("Optimizer", $"AppCompat flags skipped: {ex.Message}"); }
     }
 
+    public object ApplyMmcssGamingTweaks()
+    {
+        if (!BackupService.IsAdmin())
+            return new { ok = false, needsAdmin = true, message = "Для MMCSS и NetworkThrottlingIndex нужны права администратора." };
+        try
+        {
+            using var sp = Registry.LocalMachine.CreateSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile");
+            sp?.SetValue("SystemResponsiveness", 10, RegistryValueKind.DWord);
+            sp?.SetValue("NetworkThrottlingIndex", unchecked((int)0xFFFFFFFF), RegistryValueKind.DWord);
+            using var gm = Registry.LocalMachine.CreateSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile\Tasks\Games");
+            gm?.SetValue("GPU Priority", 8, RegistryValueKind.DWord);
+            gm?.SetValue("Priority", 6, RegistryValueKind.DWord);
+            gm?.SetValue("Scheduling Category", "High", RegistryValueKind.String);
+            _log.Ok("Optimizer", "Applied MMCSS Gaming & NetworkThrottlingIndex=0xffffffff");
+            return new { ok = true, message = "MMCSS (Games High / GPU 8) и снятие сетевого троттлинга применены" };
+        }
+        catch (Exception ex) { return new { ok = false, message = ex.Message }; }
+    }
+
+    public object ApplyQosDscp46(string robloxExePath, bool enable)
+    {
+        if (!BackupService.IsAdmin())
+            return new { ok = false, needsAdmin = true, message = "Для QoS-политики DSCP 46 нужны права администратора." };
+        try
+        {
+            const string qosPath = @"SOFTWARE\Policies\Microsoft\Windows\QoS\LumiRobloxQoS";
+            if (!enable)
+            {
+                Registry.LocalMachine.DeleteSubKeyTree(qosPath, false);
+                _log.Ok("Network", "Removed Roblox QoS DSCP 46 policy");
+                return new { ok = true, message = "Политика QoS DSCP 46 удалена" };
+            }
+            var exeName = string.IsNullOrWhiteSpace(robloxExePath) ? "RobloxPlayerBeta.exe" : Path.GetFileName(robloxExePath);
+            using var k = Registry.LocalMachine.CreateSubKey(qosPath);
+            k?.SetValue("Version", "1.0", RegistryValueKind.String);
+            k?.SetValue("Application Name", exeName, RegistryValueKind.String);
+            k?.SetValue("Protocol", "*", RegistryValueKind.String);
+            k?.SetValue("Local Port", "*", RegistryValueKind.String);
+            k?.SetValue("Local IP", "*", RegistryValueKind.String);
+            k?.SetValue("Local IP Prefix Length", "*", RegistryValueKind.String);
+            k?.SetValue("Remote Port", "*", RegistryValueKind.String);
+            k?.SetValue("Remote IP", "*", RegistryValueKind.String);
+            k?.SetValue("Remote IP Prefix Length", "*", RegistryValueKind.String);
+            k?.SetValue("DSCP Value", "46", RegistryValueKind.String);
+            k?.SetValue("Throttle Rate", "-1", RegistryValueKind.String);
+            _log.Ok("Network", $"Applied QoS DSCP 46 for {exeName}");
+            return new { ok = true, message = $"QoS-политика DSCP 46 применена для {exeName}" };
+        }
+        catch (Exception ex) { return new { ok = false, message = ex.Message }; }
+    }
+
+    public object ApplyDeliveryOptP2p(bool disable)
+    {
+        if (!BackupService.IsAdmin())
+            return new { ok = false, needsAdmin = true, message = "Для отключения Delivery Optimization P2P нужны права администратора." };
+        try
+        {
+            using var k = Registry.LocalMachine.CreateSubKey(@"SOFTWARE\Policies\Microsoft\Windows\DeliveryOptimization");
+            if (disable) k?.SetValue("DODownloadMode", 0, RegistryValueKind.DWord);
+            else k?.DeleteValue("DODownloadMode", false);
+            return new { ok = true, message = disable ? "Delivery Optimization P2P отключён (DODownloadMode=0)" : "Delivery Optimization возвращён по умолчанию" };
+        }
+        catch (Exception ex) { return new { ok = false, message = ex.Message }; }
+    }
+
+    public object ApplyWifiPowerMaxPerf(bool enable)
+    {
+        var val = enable ? 0 : 2;
+        RunCmdOutput("powercfg", $"/setacvalueindex scheme_current 19cbb8fa-5279-450e-9fac-8a3d5fedd0c1 12bbebe6-58d6-4636-95bb-3217ef867c1a {val}");
+        RunCmdOutput("powercfg", $"/setdcvalueindex scheme_current 19cbb8fa-5279-450e-9fac-8a3d5fedd0c1 12bbebe6-58d6-4636-95bb-3217ef867c1a {val}");
+        RunCmdOutput("powercfg", "/setactive scheme_current");
+        _log.Ok("Network", $"Wi-Fi power saving set to {(enable ? "Maximum Performance" : "Medium Power Saving")}");
+        return new { ok = true, message = enable ? "Wi-Fi переведён в режим Максимальной производительности" : "Энергосбережение Wi-Fi возвращено в стандарт" };
+    }
+
+    public object ApplyCoreParking(bool disable)
+    {
+        var pct = disable ? 100 : 5;
+        RunCmdOutput("powercfg", $"/setacvalueindex scheme_current 54533251-82be-4824-96c1-47b60b740d00 0cc5b647-c1df-4637-891a-dec35c318583 {pct}");
+        RunCmdOutput("powercfg", "/setactive scheme_current");
+        _log.Ok("Optimizer", $"Core parking min cores set to {pct}%");
+        return new { ok = true, message = disable ? "Парковка ядер CPU отключена (100% активных ядер)" : "Парковка ядер возвращена в стандарт Windows" };
+    }
+
+    public object ApplyWeakLaptopVisuals(bool disableTransparency)
+    {
+        try
+        {
+            using var k = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
+            k?.SetValue("EnableTransparency", disableTransparency ? 0 : 1, RegistryValueKind.DWord);
+            return new { ok = true, message = disableTransparency ? "Прозрачность Windows отключена (экономия iGPU)" : "Прозрачность Windows включена" };
+        }
+        catch (Exception ex) { return new { ok = false, message = ex.Message }; }
+    }
+
+    private void SetWifiBackgroundScan(bool enable)
+    {
+        IntPtr hClient = IntPtr.Zero;
+        IntPtr pList = IntPtr.Zero;
+        try
+        {
+            if (WlanOpenHandle(2, IntPtr.Zero, out _, out hClient) != 0) return;
+            if (!enable)
+            {
+                if (WlanEnumInterfaces(hClient, IntPtr.Zero, out pList) != 0 || pList == IntPtr.Zero) return;
+                var count = Marshal.ReadInt32(pList);
+                var valPtr = Marshal.AllocHGlobal(4);
+                try
+                {
+                    Marshal.WriteInt32(valPtr, 0);
+                    for (int i = 0; i < count; i++)
+                    {
+                        var itemPtr = IntPtr.Add(pList, 8 + i * 532);
+                        var guid = Marshal.PtrToStructure<Guid>(itemPtr);
+                        if (WlanSetInterface(hClient, ref guid, 13, 4, valPtr, IntPtr.Zero) == 0)
+                            _wifiScanDisabledGuids.Add(guid);
+                    }
+                    if (_wifiScanDisabledGuids.Count > 0)
+                        _log.Ok("Network", $"Paused Wi-Fi background scan on {_wifiScanDisabledGuids.Count} adapter(s)");
+                }
+                finally { Marshal.FreeHGlobal(valPtr); }
+            }
+            else if (_wifiScanDisabledGuids.Count > 0)
+            {
+                var valPtr = Marshal.AllocHGlobal(4);
+                try
+                {
+                    Marshal.WriteInt32(valPtr, 1);
+                    foreach (var g in _wifiScanDisabledGuids)
+                    {
+                        var guid = g;
+                        WlanSetInterface(hClient, ref guid, 13, 4, valPtr, IntPtr.Zero);
+                    }
+                    _wifiScanDisabledGuids.Clear();
+                    _log.Ok("Network", "Restored Wi-Fi background scan");
+                }
+                finally { Marshal.FreeHGlobal(valPtr); }
+            }
+        }
+        catch { }
+        finally
+        {
+            if (pList != IntPtr.Zero) try { WlanFreeMemory(pList); } catch { }
+            if (hClient != IntPtr.Zero) try { WlanCloseHandle(hClient, IntPtr.Zero); } catch { }
+        }
+    }
+
     // Apply live process tweaks to running RobloxPlayerBeta.exe instances
     public int ApplyLiveProcessTweaks()
     {
         var opt = _cfg.Config.Optimizer;
         if (!opt.Enabled) return 0;
 
+        if (!_mmTimer1MsActive)
+        {
+            try { if (timeBeginPeriod(1) == 0) _mmTimer1MsActive = true; } catch { }
+        }
         if (opt.TimerResolution05Ms && !_timerActive) SetTimerResolution(true);
         if (opt.SwitchPowerPlan && _savedPowerPlanGuid == null) SwitchToHighPerfPowerPlan();
-        if (opt.LowerBrowserPriority && _savedBrowserPrios.Count == 0) LowerHeavyBackgroundProcesses();
+        if ((opt.LowerBrowserPriority || (opt.SessionPauseApps?.Count ?? 0) > 0) && _savedBrowserPrios.Count == 0) LowerHeavyBackgroundProcesses();
+        if (opt.WifiDisableBgScan && _wifiScanDisabledGuids.Count == 0) SetWifiBackgroundScan(false);
 
         var procs = Process.GetProcessesByName("RobloxPlayerBeta");
         var applied = 0;
@@ -719,8 +936,6 @@ public sealed class OptimizerService
                 };
                 if (opt.CustomAffinity && opt.AffinityMask > 0)
                     p.ProcessorAffinity = (IntPtr)opt.AffinityMask;
-                if (opt.TrimMemoryOnLaunch)
-                    EmptyWorkingSet(p.Handle);
                 applied++;
             }
             catch { }
@@ -736,16 +951,29 @@ public sealed class OptimizerService
 
     public void RestoreSessionTweaks()
     {
+        if (_mmTimer1MsActive)
+        {
+            try { timeEndPeriod(1); } catch { }
+            _mmTimer1MsActive = false;
+        }
         if (_timerActive) SetTimerResolution(false);
         if (_savedPowerPlanGuid != null) RestorePowerPlan();
+        if (_wifiScanDisabledGuids.Count > 0) SetWifiBackgroundScan(true);
         RestoreHeavyBackgroundProcesses();
         IsGameModeBoostActive = false;
     }
 
     private void LowerHeavyBackgroundProcesses()
     {
-        string[] browsers = { "chrome", "msedge", "opera", "firefox", "brave", "browser" };
-        foreach (var name in browsers)
+        var opt = _cfg.Config.Optimizer;
+        var targets = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (opt.LowerBrowserPriority)
+            foreach (var b in new[] { "chrome", "msedge", "opera", "firefox", "brave", "browser" }) targets.Add(b);
+        if (opt.SessionPauseApps != null)
+            foreach (var a in opt.SessionPauseApps)
+                if (!string.IsNullOrWhiteSpace(a)) targets.Add(a.Trim().Replace(".exe", "", StringComparison.OrdinalIgnoreCase));
+
+        foreach (var name in targets)
         {
             foreach (var p in Process.GetProcessesByName(name))
             {

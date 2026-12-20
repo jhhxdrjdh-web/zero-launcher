@@ -317,12 +317,14 @@ window.ViewsExtra = (() => {
           <div class="flex-row" style="gap:7px">
             <input class="input" id="sb-pid" value="${esc(state.serverBrowsePlaceId)}" placeholder="Название игры, PlaceId или ссылка..." style="width:225px"/>
             <select class="select" id="sb-sort">
+              <option value="Ping" ${state.serverBrowseSort === "Ping" ? "selected" : ""}>Лучший пинг (мин. → макс.)</option>
               <option value="Asc" ${state.serverBrowseSort === "Asc" ? "selected" : ""}>Пустые серверы</option>
               <option value="Desc" ${state.serverBrowseSort === "Desc" ? "selected" : ""}>Полные серверы</option>
             </select>
             <button class="btn btn-primary" id="sb-go"><svg class="ic-sm"><use href="#i-search"/></svg>Найти</button>
           </div>
         </div>
+        <div class="set-sub" style="margin-bottom:8px">Сортировка по доступным метаданным задержки Roblox (точный RTT зависит от маршрута вашего провайдера/VPN).</div>
         <div class="flex-row" style="margin-bottom:10px;gap:6px">
           <input class="input mono" id="sb-job-direct" style="flex:1" placeholder="Прямой вход по JobId или коду приватного сервера (linkCode)..."/>
           <button class="btn btn-sm" id="sb-join-direct">Подключиться</button>
@@ -519,7 +521,12 @@ window.ViewsExtra = (() => {
         }
         if (!pid) return A().toast("Игра не найдена — введите PlaceId или название", "warn");
         state.serverBrowsePlaceId = String(pid); state.serverBrowseSort = root.querySelector("#sb-sort").value;
-        state.serverBrowseData = await A().invoke("servers.browse", { placeId: pid, sort: state.serverBrowseSort });
+        const apiSort = state.serverBrowseSort === "Desc" ? "Desc" : "Asc";
+        const res = await A().invoke("servers.browse", { placeId: pid, sort: apiSort });
+        if (state.serverBrowseSort === "Ping" && Array.isArray(res?.servers)) {
+          res.servers.sort((a, b) => (a.ping || 9999) - (b.ping || 9999));
+        }
+        state.serverBrowseData = res;
         A().renderView();
       };
       root.querySelectorAll("[data-join-job]").forEach(b => b.onclick = () => A().launchRoblox({ placeId: parseInt(state.serverBrowsePlaceId, 10), jobId: b.dataset.joinJob }));
