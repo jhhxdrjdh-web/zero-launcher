@@ -16,7 +16,7 @@ public partial class SplashWindow : Window
     public event Action? Cancelled;
     public bool IsDismissed { get; private set; }
 
-    private const double TrackWidth = 540.0; // 580 - 20*2
+    private const double TrackWidth = 600.0; // 640 - 20*2
     private readonly DispatcherTimer _pctTimer = new() { Interval = TimeSpan.FromMilliseconds(16) };
     private double _displayPct;
     private double _targetPct;
@@ -110,11 +110,11 @@ public partial class SplashWindow : Window
     {
         try
         {
+            var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+            CoverBlurImg.Source = bmp;
+            CoverBlurImg.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 0.55, TimeSpan.FromMilliseconds(260)) { EasingFunction = ease });
             CoverImg.Source = bmp;
-            CoverImg.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 0.92, TimeSpan.FromMilliseconds(260))
-            {
-                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
-            });
+            CoverImg.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 0.98, TimeSpan.FromMilliseconds(260)) { EasingFunction = ease });
         }
         catch { }
     }
@@ -125,7 +125,7 @@ public partial class SplashWindow : Window
         BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(170)) { EasingFunction = ease });
         CardScale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(0.95, 1, TimeSpan.FromMilliseconds(170)) { EasingFunction = ease });
         CardScale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(0.95, 1, TimeSpan.FromMilliseconds(170)) { EasingFunction = ease });
-        SheenTx.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(-120, 590, TimeSpan.FromMilliseconds(1250)) { RepeatBehavior = RepeatBehavior.Forever });
+        SheenTx.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(-120, 650, TimeSpan.FromMilliseconds(1250)) { RepeatBehavior = RepeatBehavior.Forever });
     }
 
     private void LoadBrand()
