@@ -23,23 +23,49 @@ public sealed class UpdateService
 {
     public const string RepoOwner = "jhhxdrjdh-web";
     public const string RepoName = "zero-launcher";
-    public const string CurrentVersion = "2.2";
+    public const string CurrentVersion = "2.3";
 
-    public static object[] GetDetailedChangelog() => new object[]
+    public static object[] GetDetailedChangelog()
     {
-        new {
-            title = "Вкладка «Приватные сервера» (rbxservers.xyz)",
-            desc = "Добавили каталог игр с бесплатными приватными серверами, поиском и встроенным окном просмотра — при нажатии Join лаунчер сам перехватывает запуск Roblox."
-        },
-        new {
-            title = "Полный ребрендинг Lumi Launcher",
-            desc = "Обновили название, светлую стеклянную иконку с прозрачными краями (с возможностью переключиться на тёмную), установщик, окно обновления и экран запуска в едином пастельном стиле."
-        },
-        new {
-            title = "Стабильная загрузка картинок",
-            desc = "Исправили отображение иконок и баннеров игр во всех вкладках через кэшируемый резервный прокси."
+        try
+        {
+            string md = "";
+            var asm = typeof(UpdateService).Assembly;
+            var resName = asm.GetManifestResourceNames().FirstOrDefault(n => n.EndsWith("notes.md", StringComparison.OrdinalIgnoreCase));
+            if (resName != null)
+            {
+                using var s = asm.GetManifestResourceStream(resName);
+                if (s != null) using (var sr = new StreamReader(s)) md = sr.ReadToEnd();
+            }
+            if (string.IsNullOrWhiteSpace(md))
+            {
+                var disk = Path.Combine(AppContext.BaseDirectory, "notes.md");
+                if (File.Exists(disk)) md = File.ReadAllText(disk);
+            }
+            if (!string.IsNullOrWhiteSpace(md))
+            {
+                var items = new List<object>();
+                foreach (var raw in md.Replace("\r\n", "\n").Split('\n'))
+                {
+                    var line = raw.Trim();
+                    if (!line.StartsWith("- ") && !line.StartsWith("* ")) continue;
+                    var body = line[2..].Trim();
+                    var m = System.Text.RegularExpressions.Regex.Match(body, @"^\*\*(.+?)\*\*\s*(?:[—\-–:]\s*)?(.*)$");
+                    if (m.Success)
+                        items.Add(new { title = m.Groups[1].Value.Trim(), desc = m.Groups[2].Value.Trim().Replace("`", "") });
+                    else
+                        items.Add(new { title = "Изменение", desc = body.Replace("**", "").Replace("`", "") });
+                }
+                if (items.Count > 0) return items.ToArray();
+            }
         }
-    };
+        catch { }
+
+        return new object[]
+        {
+            new { title = $"Обновление v{CurrentVersion}", desc = "Актуальные изменения и исправления доступны на странице релиза GitHub." }
+        };
+    }
 
     private readonly LogService _log;
     private readonly HttpClient _http;

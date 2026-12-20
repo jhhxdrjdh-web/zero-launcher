@@ -12,7 +12,7 @@
     <AssemblyTitle>Lumi Launcher</AssemblyTitle>
     <RootNamespace>AetherStrap</RootNamespace>
     <ApplicationIcon>Assets\zero.ico</ApplicationIcon>
-    <Version>2.2.0</Version>
+    <Version>2.3.0</Version>
     <Authors>Lumi Launcher</Authors>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
@@ -31,6 +31,7 @@
     <Compile Remove="Installer\**" />
     <None Remove="Installer\**" />
     <EmbeddedResource Include="ui\**\*.*" />
+    <EmbeddedResource Include="notes.md" />
     <Content Include="Assets\zero.ico">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
