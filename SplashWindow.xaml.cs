@@ -16,7 +16,7 @@ public partial class SplashWindow : Window
     public event Action? Cancelled;
     public bool IsDismissed { get; private set; }
 
-    private const double TrackWidth = 420.0; // 460 - 20*2
+    private const double TrackWidth = 540.0; // 580 - 20*2
     private readonly DispatcherTimer _pctTimer = new() { Interval = TimeSpan.FromMilliseconds(16) };
     private double _displayPct;
     private double _targetPct;
@@ -125,7 +125,7 @@ public partial class SplashWindow : Window
         BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(170)) { EasingFunction = ease });
         CardScale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(0.95, 1, TimeSpan.FromMilliseconds(170)) { EasingFunction = ease });
         CardScale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(0.95, 1, TimeSpan.FromMilliseconds(170)) { EasingFunction = ease });
-        SheenTx.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(-120, 460, TimeSpan.FromMilliseconds(1250)) { RepeatBehavior = RepeatBehavior.Forever });
+        SheenTx.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(-120, 590, TimeSpan.FromMilliseconds(1250)) { RepeatBehavior = RepeatBehavior.Forever });
     }
 
     private void LoadBrand()
