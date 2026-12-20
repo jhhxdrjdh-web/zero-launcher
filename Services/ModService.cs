@@ -251,22 +251,37 @@ public sealed class ModService
         }
     }
 
-    // Download classic Oof sound from Bloxstrap GitHub mirror (cached locally)
+    // Bundled classic Oof sound (with working pinned GitHub mirror fallback)
     public async Task<string> EnsureClassicOofAsync()
     {
         var path = Path.Combine(AppPaths.AssetsDir, "classic_oof.ogg");
         if (File.Exists(path) && new FileInfo(path).Length > 1000) return path;
+
+        var bundled = Path.Combine(AppContext.BaseDirectory, "Assets", "classic_oof.ogg");
+        if (File.Exists(bundled) && new FileInfo(bundled).Length > 1000)
+        {
+            Directory.CreateDirectory(AppPaths.AssetsDir);
+            File.Copy(bundled, path, true);
+            return path;
+        }
+
         string[] urls =
         {
-            "https://github.com/bloxstraplabs/bloxstrap/raw/main/Bloxstrap/Resources/Mods/Sounds/OldDeath.ogg",
-            "https://raw.githubusercontent.com/pizzaboxer/bloxstrap/main/Bloxstrap/Resources/Mods/Sounds/OldDeath.ogg"
+            "https://raw.githubusercontent.com/bloxstraplabs/bloxstrap/v2.8.0/Bloxstrap/Resources/Mods/Sounds/OldDeath.ogg",
+            "https://raw.githubusercontent.com/bloxstraplabs/bloxstrap/v2.5.4/Bloxstrap/Resources/Mods/Sounds/OldDeath.ogg",
+            "https://raw.githubusercontent.com/pizzaboxer/bloxstrap/v2.5.4/Bloxstrap/Resources/Mods/Sounds/OldDeath.ogg"
         };
         foreach (var u in urls)
         {
             try
             {
                 var data = await _http.GetByteArrayAsync(u);
-                if (data.Length > 1000) { await File.WriteAllBytesAsync(path, data); return path; }
+                if (data.Length > 1000)
+                {
+                    Directory.CreateDirectory(AppPaths.AssetsDir);
+                    await File.WriteAllBytesAsync(path, data);
+                    return path;
+                }
             }
             catch { }
         }
