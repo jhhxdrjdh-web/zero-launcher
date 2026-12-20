@@ -67,16 +67,28 @@ public sealed class DiscordRpcService : IDisposable
 
         var inPlace = state.PlaceId > 0;
         var hasName = !string.IsNullOrWhiteSpace(state.GameName) && !state.GameName.Equals("Roblox", StringComparison.OrdinalIgnoreCase);
+        var isDarkIcon = string.Equals(_cfg.Config.Appearance.IconVariant, "dark", StringComparison.OrdinalIgnoreCase);
+        var lumiIconUrl = isDarkIcon
+            ? "https://raw.githubusercontent.com/jhhxdrjdh-web/zero-launcher/main/Assets/zero-dark.png"
+            : "https://raw.githubusercontent.com/jhhxdrjdh-web/zero-launcher/main/Assets/zero.png";
+        var verTag = $"Lumi Launcher v{UpdateService.CurrentVersion}";
 
         var details = !string.IsNullOrWhiteSpace(ic.DiscordCustomDetails)
             ? ic.DiscordCustomDetails.Trim()
-            : (ic.DiscordShowGame && hasName ? $"Playing {state.GameName}" : (inPlace ? "Playing Roblox" : "In Roblox Menu"));
+            : (ic.DiscordShowGame && hasName ? state.GameName : (inPlace ? "В игре Roblox" : "Выбирает игру в Roblox"));
 
-        var regionPart = ic.DiscordShowServerRegion && !string.IsNullOrWhiteSpace(state.ServerCity)
-            ? $"{state.ServerCity}, {state.ServerCountry}" + (state.ServerPingMs > 0 ? $" ({state.ServerPingMs}ms)" : "")
-            : "Lumi Launcher";
-
-        var stateLine = !string.IsNullOrWhiteSpace(ic.DiscordCustomState) ? ic.DiscordCustomState.Trim() : regionPart;
+        string stateLine;
+        if (!string.IsNullOrWhiteSpace(ic.DiscordCustomState))
+            stateLine = ic.DiscordCustomState.Trim();
+        else if (inPlace && ic.DiscordShowServerRegion && !string.IsNullOrWhiteSpace(state.ServerCity))
+            stateLine = $"{state.ServerCity}, {state.ServerCountry}" + (state.ServerPingMs > 0 ? $" · {state.ServerPingMs}ms" : "");
+        else if (inPlace && !string.IsNullOrWhiteSpace(state.CreatorName))
+            stateLine = $"от {state.CreatorName} · {verTag}";
+        else
+        {
+            var fps = _cfg.Config.FFlags.Presets.UnlockFps && _cfg.Config.FFlags.Presets.FpsCap > 0 ? $" · {_cfg.Config.FFlags.Presets.FpsCap} FPS" : "";
+            stateLine = $"{verTag}{fps}";
+        }
         if (details.Length > 128) details = details[..128];
         if (stateLine.Length > 128) stateLine = stateLine[..128];
 
@@ -84,24 +96,31 @@ public sealed class DiscordRpcService : IDisposable
             ? state.SessionStartUnix
             : (_fallbackStartUnix > 0 ? _fallbackStartUnix : (_fallbackStartUnix = DateTimeOffset.UtcNow.ToUnixTimeSeconds()));
 
-        var largeImg = (!string.IsNullOrWhiteSpace(state.ThumbnailUrl) && state.ThumbnailUrl.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
-            ? state.ThumbnailUrl
-            : "roblox";
+        var hasGameThumb = inPlace && !string.IsNullOrWhiteSpace(state.ThumbnailUrl) && state.ThumbnailUrl.StartsWith("https://", StringComparison.OrdinalIgnoreCase);
+        object assets = hasGameThumb
+            ? new { large_image = state.ThumbnailUrl, large_text = hasName ? state.GameName : "Roblox", small_image = lumiIconUrl, small_text = verTag }
+            : new { large_image = lumiIconUrl, large_text = $"{verTag} — быстрый запуск Roblox" };
 
         var activity = new Dictionary<string, object>
         {
             ["details"] = details,
             ["state"] = stateLine,
             ["timestamps"] = new { start = startTs },
-            ["assets"] = new { large_image = largeImg, large_text = hasName ? state.GameName : "Lumi Launcher" }
+            ["assets"] = assets
         };
 
         var buttons = new List<object>();
         if (ic.DiscordShowJoinButton && state.PlaceId > 0)
         {
-            buttons.Add(new { label = "View Experience", url = $"https://www.roblox.com/games/{state.PlaceId}" });
+            buttons.Add(new { label = "Открыть игру", url = $"https://www.roblox.com/games/{state.PlaceId}" });
             if (!string.IsNullOrWhiteSpace(state.JobId))
-                buttons.Add(new { label = "Join Server", url = $"https://www.roblox.com/games/start?placeId={state.PlaceId}&gameInstanceId={state.JobId}" });
+                buttons.Add(new { label = "Войти на сервер", url = $"https://www.roblox.com/games/start?placeId={state.PlaceId}&gameInstanceId={state.JobId}" });
+            else
+                buttons.Add(new { label = "Lumi Launcher", url = $"https://github.com/{UpdateService.RepoOwner}/{UpdateService.RepoName}/releases/latest" });
+        }
+        else
+        {
+            buttons.Add(new { label = "Скачать Lumi Launcher", url = $"https://github.com/{UpdateService.RepoOwner}/{UpdateService.RepoName}/releases/latest" });
         }
         if (buttons.Count > 0) activity["buttons"] = buttons;
 

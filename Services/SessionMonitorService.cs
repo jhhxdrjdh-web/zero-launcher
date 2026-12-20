@@ -29,6 +29,8 @@ public sealed class SessionMonitorService : IDisposable
 
     private static readonly Regex JoinRx = new(
         @"Joining game '([0-9a-f\-]+)' place (\d+)(?:\s+at\s+([0-9\.]+))?", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+    private static readonly Regex JoinAltRx = new(
+        @"GameJoinUtil.*placeId[=:\s]+(\d+)", RegexOptions.Compiled | RegexOptions.IgnoreCase);
     private static readonly Regex UdmuxRx = new(
         @"UDMUX Address = ([0-9\.]+), Port = (\d+)", RegexOptions.Compiled);
     private static readonly Regex LeaveRx = new(
@@ -320,6 +322,16 @@ public sealed class SessionMonitorService : IDisposable
                         joinedNew = true;
                         leftPlace = false;
                     }
+                    continue;
+                }
+                var jam = JoinAltRx.Match(line);
+                if (jam.Success && long.TryParse(jam.Groups[1].Value, out var altPid) && altPid > 0 && State.PlaceId != altPid)
+                {
+                    var nowUnix = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+                    State.PlaceId = altPid;
+                    State.SessionStartUnix = nowUnix;
+                    joinedNew = true;
+                    leftPlace = false;
                     continue;
                 }
                 var um = UdmuxRx.Match(line);

@@ -40,7 +40,7 @@ public sealed class FontService
     {
         _cfg = cfg;
         _log = log;
-        _http.DefaultRequestHeaders.UserAgent.ParseAdd("LumiLauncher/1.8");
+        _http.DefaultRequestHeaders.UserAgent.ParseAdd("LumiLauncher/1.9");
     }
 
     // Scan AetherStrap custom library + Windows system fonts + per-user fonts
