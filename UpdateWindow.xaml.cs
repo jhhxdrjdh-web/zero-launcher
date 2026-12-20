@@ -40,6 +40,7 @@ public partial class UpdateWindow : Window
     private SolidColorBrush _brTextMuted = MakeBrush("#94A3B8");
     private WpfFontFamily _uiFont = new("Segoe UI Variable Text, Segoe UI");
     private WpfFontFamily _headFont = new("Segoe UI Variable Display, Segoe UI");
+    private WpfFontFamily _monoFont = new("Consolas");
 
     public bool DidStartUpdate { get; private set; }
 
@@ -87,9 +88,9 @@ public partial class UpdateWindow : Window
             var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
             var dur = TimeSpan.FromMilliseconds(220);
             BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, dur) { EasingFunction = ease });
-            CardScale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(0.95, 1, dur) { EasingFunction = ease });
-            CardScale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(0.95, 1, dur) { EasingFunction = ease });
-            CardShift.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(10, 0, dur) { EasingFunction = ease });
+            CardScale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(0.96, 1, dur) { EasingFunction = ease });
+            CardScale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(0.96, 1, dur) { EasingFunction = ease });
+            CardShift.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(8, 0, dur) { EasingFunction = ease });
 
             var spinAnim = new DoubleAnimation(0, 360, TimeSpan.FromMilliseconds(850)) { RepeatBehavior = RepeatBehavior.Forever };
             foreach (var s in _stages) s.rot.BeginAnimation(RotateTransform.AngleProperty, spinAnim);
@@ -106,36 +107,19 @@ public partial class UpdateWindow : Window
 
     private void ApplyThemeAndFonts(string? hex)
     {
-        var theme = (_ap?.Theme ?? "zinc").ToLowerInvariant();
-        _isLight = theme == "porcelain";
-        WpfColor accent;
-        try
-        {
-            accent = (WpfColor)WpfColorConverter.ConvertFromString(
-                string.IsNullOrWhiteSpace(hex) || hex.Equals("#FFFFFF", StringComparison.OrdinalIgnoreCase)
-                    ? (_isLight ? "#6366F1" : "#818CF8")
-                    : hex);
-        }
-        catch { accent = WpfColor.FromRgb(99, 102, 241); }
-
-        // Resolve font family (supports system / installed / custom TTF)
-        try
-        {
-            var uiName = string.IsNullOrWhiteSpace(_ap?.UiFont) || _ap.UiFont == "__custom__" ? "Segoe UI Variable Text, Segoe UI" : _ap.UiFont;
-            var headName = string.IsNullOrWhiteSpace(_ap?.HeadingFont) || _ap.HeadingFont == "inherit" ? uiName : _ap.HeadingFont;
-            _uiFont = new WpfFontFamily($"{uiName}, Segoe UI Variable Text, Segoe UI");
-            _headFont = new WpfFontFamily($"{headName}, Segoe UI Variable Display, Segoe UI");
-            if (!string.IsNullOrWhiteSpace(_ap?.CustomFontPath) && File.Exists(_ap.CustomFontPath))
-            {
-                var dir = System.IO.Path.GetDirectoryName(_ap.CustomFontPath)!;
-                var cf = new WpfFontFamily(new Uri(dir + System.IO.Path.DirectorySeparatorChar), $"./#{_ap.CustomFontName}");
-                if (_ap.UiFont == "__custom__") _uiFont = cf;
-                if (_ap.HeadingFont == "__custom__") _headFont = cf;
-            }
-            FontFamily = _uiFont;
-            TitleText.FontFamily = _headFont;
-        }
-        catch { }
+        var b = WpfThemeHelper.Resolve(_ap, hex);
+        _isLight = b.IsLight;
+        var accent = b.Accent;
+        _uiFont = b.UiFont;
+        _headFont = b.HeadFont;
+        _monoFont = b.MonoFont;
+        FontFamily = _uiFont;
+        TitleText.FontFamily = _headFont;
+        CurVerText.FontFamily = _monoFont;
+        NewVerText.FontFamily = _monoFont;
+        SizeText.FontFamily = _monoFont;
+        BigPctText.FontFamily = _monoFont;
+        ProgressStats.FontFamily = _monoFont;
 
         if (_isLight)
         {
@@ -214,7 +198,7 @@ public partial class UpdateWindow : Window
     private void RenderMarkdownNotes(string md)
     {
         NotesPanel.Children.Clear();
-        var monoFont = new WpfFontFamily("Consolas");
+        var monoFont = _monoFont;
         bool firstSection = true;
 
         foreach (var raw in md.Replace("\r\n", "\n").Split('\n'))

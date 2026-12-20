@@ -127,6 +127,7 @@ body {
   text-rendering: optimizeLegibility; user-select: none;
   transition: background-color 0.25s ease, color 0.2s ease;
 }
+button, input, select, textarea { font-family: inherit; letter-spacing: inherit; }
 h1, h2, h3, .hero-title, .page-title, .card-title {
   font-family: var(--font-heading);
   font-weight: var(--font-weight-heading);
@@ -348,6 +349,7 @@ body[data-sidebar="compact"] .nav-item { justify-content: center; padding: 8px 0
   position: relative; z-index: 1; display: flex; align-items: center; gap: 9px; width: 100%;
   padding: 7px 10px; border: 1px solid transparent; border-radius: 8px;
   background: transparent; color: var(--text-2); cursor: pointer; text-align: left;
+  font-family: var(--font-sans); letter-spacing: var(--letter-spacing);
   transition: background-color 0.16s ease, color 0.16s ease, transform 0.12s ease;
 }
 .nav-item:hover:not(.active) { background: rgba(255, 255, 255, 0.04); color: var(--text); }
@@ -362,7 +364,7 @@ body[data-theme="porcelain"] .nav-item:hover:not(.active) { background: rgba(15,
 .nav-item.active .nav-ico { color: var(--accent); }
 .nav-ico .ic { width: 14px; height: 14px; }
 .nav-text { display: flex; flex-direction: column; min-width: 0; flex: 1; }
-.nav-label { font-size: 12px; font-weight: 600; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nav-label { font-family: var(--font-sans); font-size: 12px; font-weight: var(--font-weight-body); line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .nav-sub { font-size: 10px; color: var(--text-3); margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .nav-item.active .nav-sub { color: var(--text-2); }
 .nav-badge { margin-left: auto; font-family: var(--font-mono); font-size: 10px; padding: 2px 7px; border-radius: 99px; background: var(--surface-2); border: 1px solid var(--border); color: var(--text-2); }

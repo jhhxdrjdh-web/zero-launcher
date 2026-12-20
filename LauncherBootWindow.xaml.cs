@@ -6,20 +6,24 @@ using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
 using System.Windows.Threading;
+using AetherStrap.Services;
+using WpfColor = System.Windows.Media.Color;
+using WpfColorConverter = System.Windows.Media.ColorConverter;
+using WpfPath = System.Windows.Shapes.Path;
 
 namespace AetherStrap;
 
 public partial class LauncherBootWindow : Window
 {
-    private const double TrackWidth = 432.0; // 480 - 24*2
+    private const double TrackWidth = 444.0; // 492 - 24*2
     private readonly DispatcherTimer _pctTimer = new() { Interval = TimeSpan.FromMilliseconds(16) };
     private double _displayPct;
     private double _targetPct;
 
-    private readonly (Ellipse dot, System.Windows.Shapes.Path spin, RotateTransform rot, System.Windows.Shapes.Path done, TextBlock label)[] _steps;
-    private static readonly SolidColorBrush BrActive = new((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#0F172A"));
-    private static readonly SolidColorBrush BrDone = new((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#64748B"));
-    private static readonly SolidColorBrush BrPending = new((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#94A3B8"));
+    private readonly (Ellipse dot, WpfPath spin, RotateTransform rot, WpfPath done, TextBlock label)[] _steps;
+    private SolidColorBrush _brActive = WpfThemeHelper.Brush("#0F172A");
+    private SolidColorBrush _brDone = WpfThemeHelper.Brush("#64748B");
+    private SolidColorBrush _brPending = WpfThemeHelper.Brush("#94A3B8");
 
     public LauncherBootWindow()
     {
@@ -31,10 +35,71 @@ public partial class LauncherBootWindow : Window
             (Step3Dot, Step3Spin, Step3Rot, Step3Done, Step3Text),
             (Step4Dot, Step4Spin, Step4Rot, Step4Done, Step4Text)
         };
+        VerText.Text = $"v{UpdateService.CurrentVersion}";
+        ApplyThemeAndFonts();
         LoadBrand();
         Loaded += OnLoadedAnim;
         _pctTimer.Tick += OnPctTick;
         _pctTimer.Start();
+    }
+
+    private void ApplyThemeAndFonts()
+    {
+        var ap = (System.Windows.Application.Current as App)?.Config?.Config.Appearance;
+        var b = WpfThemeHelper.Resolve(ap);
+
+        FontFamily = b.UiFont;
+        BrandTitleText.FontFamily = b.HeadFont;
+        PctText.FontFamily = b.MonoFont;
+        VerText.FontFamily = b.MonoFont;
+        InfoHw.FontFamily = b.MonoFont;
+        InfoRbx.FontFamily = b.MonoFont;
+
+        if (b.IsLight)
+        {
+            _brActive = WpfThemeHelper.Brush("#0F172A");
+            _brDone = WpfThemeHelper.Brush("#64748B");
+            _brPending = WpfThemeHelper.Brush("#94A3B8");
+            BgStop0.Color = (WpfColor)WpfColorConverter.ConvertFromString("#FAEDF6FF");
+            BgStop1.Color = (WpfColor)WpfColorConverter.ConvertFromString("#FAF4EEFF");
+            BgStop2.Color = (WpfColor)WpfColorConverter.ConvertFromString("#FAFDEBF5");
+            Card.BorderBrush = WpfThemeHelper.Brush("#E6FFFFFF");
+            LogoBox.Background = WpfThemeHelper.Brush("#CCFFFFFF");
+            LogoBox.BorderBrush = WpfThemeHelper.Brush("#E6FFFFFF");
+            VerPill.Background = WpfThemeHelper.Brush("#B0FFFFFF");
+            VerPill.BorderBrush = WpfThemeHelper.Brush("#1A0F172A");
+            CardShadow.Color = (WpfColor)WpfColorConverter.ConvertFromString("#475569");
+            CardShadow.Opacity = 0.30;
+        }
+        else
+        {
+            _brActive = WpfThemeHelper.Brush("#F4F4F5");
+            _brDone = WpfThemeHelper.Brush("#A1A1AA");
+            _brPending = WpfThemeHelper.Brush("#71717A");
+            BgStop0.Color = WpfColor.FromRgb((byte)(12 + b.Accent.R / 18), (byte)(12 + b.Accent.G / 18), (byte)(18 + b.Accent.B / 16));
+            BgStop1.Color = (WpfColor)WpfColorConverter.ConvertFromString("#FA0D0D12");
+            BgStop2.Color = (WpfColor)WpfColorConverter.ConvertFromString("#FA121218");
+            Card.BorderBrush = WpfThemeHelper.Brush("#1FFFFFFF");
+            LogoBox.Background = WpfThemeHelper.Brush("#14FFFFFF");
+            LogoBox.BorderBrush = WpfThemeHelper.Brush("#24FFFFFF");
+            VerPill.Background = WpfThemeHelper.Brush("#14FFFFFF");
+            VerPill.BorderBrush = WpfThemeHelper.Brush("#1FFFFFFF");
+            CardShadow.Color = Colors.Black;
+            CardShadow.Opacity = 0.65;
+        }
+
+        BrandTitleText.Foreground = _brActive;
+        PctText.Foreground = _brActive;
+        SubTitleText.Foreground = _brDone;
+        VerText.Foreground = _brDone;
+        InfoHw.Foreground = _brDone;
+        InfoRbx.Foreground = _brDone;
+        GlowStop.Color = WpfColor.FromArgb(b.IsLight ? (byte)64 : (byte)48, b.Accent.R, b.Accent.G, b.Accent.B);
+        IconGlowStop.Color = WpfColor.FromArgb(78, b.Accent.R, b.Accent.G, b.Accent.B);
+        BarStop1.Color = b.Accent;
+        BarStop2.Color = WpfColor.FromRgb(244, 114, 182);
+        BarGlow.Color = b.Accent;
+        foreach (var s in _steps) s.spin.Stroke = new SolidColorBrush(b.Accent);
     }
 
     private void LoadBrand()
@@ -64,10 +129,12 @@ public partial class LauncherBootWindow : Window
     private void OnLoadedAnim(object sender, RoutedEventArgs e)
     {
         var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
-        BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(180)) { EasingFunction = ease });
-        CardScale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(0.97, 1, TimeSpan.FromMilliseconds(180)) { EasingFunction = ease });
-        CardScale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(0.97, 1, TimeSpan.FromMilliseconds(180)) { EasingFunction = ease });
-        SheenTx.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(-120, 460, TimeSpan.FromMilliseconds(1400)) { RepeatBehavior = RepeatBehavior.Forever });
+        var dur = TimeSpan.FromMilliseconds(220);
+        BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, dur) { EasingFunction = ease });
+        CardScale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(0.96, 1, dur) { EasingFunction = ease });
+        CardScale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(0.96, 1, dur) { EasingFunction = ease });
+        CardShift.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(8, 0, dur) { EasingFunction = ease });
+        SheenTx.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(-130, 492, TimeSpan.FromMilliseconds(1350)) { RepeatBehavior = RepeatBehavior.Forever });
 
         var spinAnim = new DoubleAnimation(0, 360, TimeSpan.FromMilliseconds(850)) { RepeatBehavior = RepeatBehavior.Forever };
         foreach (var s in _steps) s.rot.BeginAnimation(RotateTransform.AngleProperty, spinAnim);
@@ -76,8 +143,7 @@ public partial class LauncherBootWindow : Window
     private void OnPctTick(object? sender, EventArgs e)
     {
         var diff = _targetPct - _displayPct;
-        if (Math.Abs(diff) < 0.4) _displayPct = _targetPct;
-        else _displayPct += diff * 0.24;
+        _displayPct = Math.Abs(diff) < 0.4 ? _targetPct : _displayPct + diff * 0.22;
         PctText.Text = $"{(int)Math.Round(_displayPct)}%";
     }
 
@@ -102,7 +168,7 @@ public partial class LauncherBootWindow : Window
                     s.dot.Visibility = Visibility.Collapsed;
                     s.spin.Visibility = Visibility.Collapsed;
                     s.done.Visibility = Visibility.Visible;
-                    s.label.Foreground = BrDone;
+                    s.label.Foreground = _brDone;
                     s.label.FontWeight = FontWeights.Normal;
                 }
                 else if (idx == active)
@@ -110,7 +176,7 @@ public partial class LauncherBootWindow : Window
                     s.dot.Visibility = Visibility.Collapsed;
                     s.spin.Visibility = Visibility.Visible;
                     s.done.Visibility = Visibility.Collapsed;
-                    s.label.Foreground = BrActive;
+                    s.label.Foreground = _brActive;
                     s.label.FontWeight = FontWeights.Medium;
                     if (!string.IsNullOrWhiteSpace(status)) s.label.Text = status.TrimEnd('.');
                 }
@@ -119,7 +185,7 @@ public partial class LauncherBootWindow : Window
                     s.dot.Visibility = Visibility.Visible;
                     s.spin.Visibility = Visibility.Collapsed;
                     s.done.Visibility = Visibility.Collapsed;
-                    s.label.Foreground = BrPending;
+                    s.label.Foreground = _brPending;
                     s.label.FontWeight = FontWeights.Normal;
                 }
             }

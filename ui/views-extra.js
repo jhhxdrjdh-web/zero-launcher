@@ -1038,23 +1038,23 @@ window.ViewsExtra = (() => {
         A().saveConfig();
         requestAnimationFrame(() => { A().syncSegIndicators(root); A().positionNavIndicator(false); });
       });
-      root.querySelector("#ap-uifont").onchange = (e) => { ap.uiFont = e.target.value; A().applyAppearance(); A().saveConfig(); };
-      root.querySelector("#ap-headfont").onchange = (e) => { ap.headingFont = e.target.value; A().applyAppearance(); A().saveConfig(); };
-      root.querySelector("#ap-monofont").onchange = (e) => { ap.monoFont = e.target.value; A().applyAppearance(); A().saveConfig(); };
-      root.querySelector("#ap-fontsize").oninput = (e) => { const v = parseInt(e.target.value, 10); ap.fontSize = v; ap.uiFontSize = v; root.querySelector("#ap-fontsize-v").textContent = v + "px"; A().applyAppearance(); A().saveConfig(); };
-      root.querySelector("#ap-lspace").oninput = (e) => { const v = parseInt(e.target.value, 10); ap.letterSpacing = v; root.querySelector("#ap-lspace-v").textContent = (v / 100).toFixed(2) + "em"; A().applyAppearance(); A().saveConfig(); };
-      root.querySelector("#ap-lheight").oninput = (e) => { const v = parseInt(e.target.value, 10); ap.lineHeight = v; root.querySelector("#ap-lheight-v").textContent = v + "%"; A().applyAppearance(); A().saveConfig(); };
-      root.querySelector("#ap-tabular").onchange = (e) => { ap.tabularNums = e.target.checked; A().applyAppearance(); A().saveConfig(); };
+      root.querySelector("#ap-uifont").onchange = (e) => { ap.uiFont = e.target.value; A().applyAppearance(); A().saveConfig(true); };
+      root.querySelector("#ap-headfont").onchange = (e) => { ap.headingFont = e.target.value; A().applyAppearance(); A().saveConfig(true); };
+      root.querySelector("#ap-monofont").onchange = (e) => { ap.monoFont = e.target.value; A().applyAppearance(); A().saveConfig(true); };
+      root.querySelector("#ap-fontsize").oninput = (e) => { const v = parseInt(e.target.value, 10); ap.fontSize = v; ap.uiFontSize = v; root.querySelector("#ap-fontsize-v").textContent = v + "px"; A().applyAppearance(); A().saveConfig(true); };
+      root.querySelector("#ap-lspace").oninput = (e) => { const v = parseInt(e.target.value, 10); ap.letterSpacing = v; root.querySelector("#ap-lspace-v").textContent = (v / 100).toFixed(2) + "em"; A().applyAppearance(); A().saveConfig(true); };
+      root.querySelector("#ap-lheight").oninput = (e) => { const v = parseInt(e.target.value, 10); ap.lineHeight = v; root.querySelector("#ap-lheight-v").textContent = v + "%"; A().applyAppearance(); A().saveConfig(true); };
+      root.querySelector("#ap-tabular").onchange = (e) => { ap.tabularNums = e.target.checked; A().applyAppearance(); A().saveConfig(true); };
       root.querySelectorAll("[data-fwb]").forEach(b => b.onclick = () => {
         ap.fontWeightBody = parseInt(b.dataset.fwb, 10);
         root.querySelectorAll("[data-fwb]").forEach(x => x.classList.toggle("active", x === b));
-        A().applyAppearance(); A().saveConfig();
+        A().applyAppearance(); A().saveConfig(true);
         requestAnimationFrame(() => A().syncSegIndicators(root));
       });
       root.querySelectorAll("[data-fwh]").forEach(b => b.onclick = () => {
         ap.fontWeightHeading = parseInt(b.dataset.fwh, 10);
         root.querySelectorAll("[data-fwh]").forEach(x => x.classList.toggle("active", x === b));
-        A().applyAppearance(); A().saveConfig();
+        A().applyAppearance(); A().saveConfig(true);
         requestAnimationFrame(() => A().syncSegIndicators(root));
       });
       const fPresets = {
