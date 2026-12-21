@@ -43,12 +43,10 @@ public sealed class FFlagService
         if (_cfg.Config.Optimizer.AutoFixImages)
         {
             flags["DFFlagHttpUseRbxStorage10"] = true;
-            flags["DFIntHttpCacheCleanMinFilesRequired"] = 0;
             flags["DFFlagEnableTextureGenerator"] = true;
             flags["DFIntTextureCompositorActiveJobs"] = 4;
-            flags["DFIntNumAssetsMaxToPreload"] = 2147483647;
-            flags["DFIntHttpCurlConnectionCacheSize"] = 64;
-            flags["DFIntHttpBatchApi_maxReqs"] = 50;
+            flags["DFIntHttpCurlConnectionCacheSize"] = 8;
+            flags["DFIntHttpBatchApi_maxReqs"] = 12;
         }
         foreach (var kv in custom)
             flags[kv.Key] = NormalizeJsonValue(kv.Value);

@@ -41,7 +41,7 @@ public sealed class RobloxApiService
             AutomaticDecompression = DecompressionMethods.All
         };
         _http = new HttpClient(apiHandler) { Timeout = TimeSpan.FromSeconds(20) };
-        _http.DefaultRequestHeaders.UserAgent.ParseAdd("LumiLauncher/3.3");
+        _http.DefaultRequestHeaders.UserAgent.ParseAdd("LumiLauncher/3.4");
 
         // High-throughput multi-stream download client (no arbitrary 25s timeout, 32 connections/server)
         var dlHandler = new SocketsHttpHandler
@@ -53,7 +53,7 @@ public sealed class RobloxApiService
             EnableMultipleHttp2Connections = true
         };
         _downloadHttp = new HttpClient(dlHandler) { Timeout = Timeout.InfiniteTimeSpan };
-        _downloadHttp.DefaultRequestHeaders.UserAgent.ParseAdd("LumiLauncher/3.3");
+        _downloadHttp.DefaultRequestHeaders.UserAgent.ParseAdd("LumiLauncher/3.4");
 
         _weaoHttp = new HttpClient { Timeout = TimeSpan.FromSeconds(8) };
         _weaoHttp.DefaultRequestHeaders.UserAgent.ParseAdd("WEAO-3PService");
