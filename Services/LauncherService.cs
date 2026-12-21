@@ -23,9 +23,12 @@ public sealed class LauncherService : IDisposable
     private readonly RobloxApiService _api;
     private readonly LogService _log;
     private Mutex? _multiMutex;
+    private Mutex? _multiEventMutex;
+    private bool _ownsEventMutex;
+    private bool _ownsSingletonMutex;
     private static readonly object _cacheLock = new();
 
-    public bool IsMultiInstanceActive => _multiMutex != null;
+    public bool IsMultiInstanceActive => _ownsEventMutex && _ownsSingletonMutex;
 
     public LauncherService(
         ConfigService cfg, VersionService ver, FFlagService fflags,
@@ -83,16 +86,43 @@ public sealed class LauncherService : IDisposable
         catch { }
     }
 
-    // Hold ROBLOX_singletonEvent mutex to allow unlimited simultaneous Roblox instances
+    // Hold both ROBLOX_singletonEvent and ROBLOX_singletonMutex to allow unlimited simultaneous Roblox instances
     public bool SyncMultiInstanceMutex(bool enable)
     {
         if (enable)
         {
-            if (_multiMutex != null) return true;
+            if (_ownsEventMutex && _ownsSingletonMutex) return true;
             try
             {
-                _multiMutex = new Mutex(true, "ROBLOX_singletonEvent");
-                _log.Ok("MultiInstance", "ROBLOX_singletonEvent mutex acquired — multi-client active");
+                if (_multiEventMutex == null || !_ownsEventMutex)
+                {
+                    try { _multiEventMutex?.Dispose(); } catch { }
+                    _multiEventMutex = new Mutex(true, "ROBLOX_singletonEvent", out var createdEv);
+                    _ownsEventMutex = createdEv;
+                    if (!createdEv)
+                        _ownsEventMutex = _multiEventMutex.WaitOne(0, false);
+                }
+                if (_multiMutex == null || !_ownsSingletonMutex)
+                {
+                    try { _multiMutex?.Dispose(); } catch { }
+                    _multiMutex = new Mutex(true, "ROBLOX_singletonMutex", out var createdMx);
+                    _ownsSingletonMutex = createdMx;
+                    if (!createdMx)
+                        _ownsSingletonMutex = _multiMutex.WaitOne(0, false);
+                }
+                if (IsMultiInstanceActive)
+                {
+                    _log.Ok("MultiInstance", "ROBLOX_singletonEvent + ROBLOX_singletonMutex acquired — multi-client active");
+                    return true;
+                }
+                _log.Warn("MultiInstance", $"Partial mutex lock (event={_ownsEventMutex}, mutex={_ownsSingletonMutex}) — close existing Roblox opened without multi-instance first");
+                return false;
+            }
+            catch (AbandonedMutexException)
+            {
+                _ownsEventMutex = true;
+                _ownsSingletonMutex = true;
+                _log.Ok("MultiInstance", "Recovered abandoned Roblox singleton mutexes");
                 return true;
             }
             catch (Exception ex)
@@ -105,11 +135,19 @@ public sealed class LauncherService : IDisposable
         {
             if (_multiMutex != null)
             {
-                try { _multiMutex.ReleaseMutex(); } catch { }
-                _multiMutex.Dispose();
+                if (_ownsSingletonMutex) try { _multiMutex.ReleaseMutex(); } catch { }
+                try { _multiMutex.Dispose(); } catch { }
                 _multiMutex = null;
-                _log.Info("MultiInstance", "Multi-instance mutex released");
+                _ownsSingletonMutex = false;
             }
+            if (_multiEventMutex != null)
+            {
+                if (_ownsEventMutex) try { _multiEventMutex.ReleaseMutex(); } catch { }
+                try { _multiEventMutex.Dispose(); } catch { }
+                _multiEventMutex = null;
+                _ownsEventMutex = false;
+            }
+            _log.Info("MultiInstance", "Multi-instance mutexes released");
             return true;
         }
     }
@@ -195,7 +233,15 @@ public sealed class LauncherService : IDisposable
             }
             if (cancelled) return (false, "Запуск отменён", 0);
 
-            SyncMultiInstanceMutex(_cfg.Config.Integrations.MultiInstance);
+            var existingRbx = Process.GetProcessesByName("RobloxPlayerBeta");
+            var hadRunning = existingRbx.Length > 0;
+            foreach (var p in existingRbx) p.Dispose();
+            var needMulti = _cfg.Config.Integrations.MultiInstance || hadRunning;
+            var multiOk = !needMulti || SyncMultiInstanceMutex(true);
+            if (_cfg.Config.Integrations.MultiInstance && hadRunning && !multiOk)
+            {
+                splash?.UpdateStage("Внимание: первое окно блокирует мульти-запуск", "Закройте старое окно Roblox и запустите оба через Lumi", 85);
+            }
             RunLaunchHooks();
 
             // Launch RobloxPlayerBeta.exe immediately
