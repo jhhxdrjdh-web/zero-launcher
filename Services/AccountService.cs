@@ -332,10 +332,12 @@ public sealed class AccountService : IDisposable
             var chunk = sr.ReadToEnd();
             run.LogOffset = fs.Position;
 
-            if (run.UserId == 0)
+            var authRx = new Regex(@"(?:""userId""\s*:\s*|LocalPlayer[^;\r\n]{0,40}?UserId[:=\s]+|FLog::LoginManager[^;\r\n]{0,60}?userId[:=\s]+)(\d{4,})", RegexOptions.IgnoreCase);
+            var am = authRx.Match(chunk);
+            var um = am.Success ? am : (run.UserId == 0 ? RxUserId.Match(chunk) : Match.Empty);
+            if (um.Success && long.TryParse(um.Groups[1].Value, out var uid) && uid > 0 && uid != run.UserId)
             {
-                var um = RxUserId.Match(chunk);
-                if (um.Success && long.TryParse(um.Groups[1].Value, out var uid) && uid > 0)
+                if (am.Success || run.UserId == 0)
                 {
                     run.UserId = uid;
                     SavedAccount? saved = null;
@@ -1253,6 +1255,7 @@ public sealed class AccountService : IDisposable
             {
                 r1.Headers.Add("Cookie", $".ROBLOSECURITY={cookie}");
                 r1.Headers.Add("Referer", "https://www.roblox.com/");
+                r1.Headers.Add("Origin", "https://www.roblox.com");
                 r1.Content = new StringContent("{}", Encoding.UTF8, "application/json");
                 using var resp1 = await _http.SendAsync(r1);
                 if (resp1.Headers.TryGetValues("x-csrf-token", out var vals))
@@ -1263,13 +1266,14 @@ public sealed class AccountService : IDisposable
             using var r2 = new HttpRequestMessage(HttpMethod.Post, "https://auth.roblox.com/v1/authentication-ticket/");
             r2.Headers.Add("Cookie", $".ROBLOSECURITY={cookie}");
             r2.Headers.Add("Referer", "https://www.roblox.com/");
+            r2.Headers.Add("Origin", "https://www.roblox.com");
             r2.Headers.Add("X-CSRF-TOKEN", csrf);
             r2.Content = new StringContent("{}", Encoding.UTF8, "application/json");
             using var resp2 = await _http.SendAsync(r2);
             if (resp2.Headers.TryGetValues("rbx-authentication-ticket", out var tvals))
             {
-                var ticket = tvals.FirstOrDefault() ?? "";
-                if (!string.IsNullOrEmpty(ticket)) return (true, ticket, "");
+                var ticket = (tvals.FirstOrDefault() ?? "").Trim();
+                if (ticket.Length > 20) return (true, ticket, "");
             }
             return (false, "", $"Ошибка тикета ({(int)resp2.StatusCode}) — перезайдите в аккаунт");
         }
@@ -1373,7 +1377,7 @@ public sealed class AccountService : IDisposable
     public static string BuildLaunchUri(string ticket, long placeId, string privateCode = "", string jobId = "", string accessCode = "")
     {
         var ts = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-        var trackerId = new Random().NextInt64(100000000000, 999999999999);
+        var trackerId = Random.Shared.NextInt64(100000000000, 999999999999);
         var attemptId = Guid.NewGuid().ToString();
         if (placeId <= 0 && string.IsNullOrEmpty(privateCode) && string.IsNullOrEmpty(jobId))
             return $"roblox-player:1+launchmode:app+gameinfo:{ticket}+launchtime:{ts}+browsertrackerid:{trackerId}+robloxLocale:en_us+gameLocale:en_us+channel:";

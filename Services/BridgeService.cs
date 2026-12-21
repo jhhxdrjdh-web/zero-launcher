@@ -799,7 +799,7 @@ public sealed class BridgeService
                         _accounts.TrackLaunchedPid(lr.pid, accId, usePid, gName);
                     }
                     else lastErr = lr.message;
-                    if (ids.Count > 1) await Task.Delay(1800);
+                    if (ids.Count > 1) await Task.Delay(3500);
                 }
                 return new { ok = started > 0, started, message = started > 0 ? $"Запущено окон: {started} из {ids.Count}" : lastErr };
             }
