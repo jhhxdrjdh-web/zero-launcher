@@ -1273,9 +1273,9 @@ public sealed class OptimizerService
                 try { freed += new FileInfo(f).Length; File.Delete(f); removed++; } catch { }
             }
         }
-        _cfg.Config.Optimizer.NetworkTuning = true;
+        _cfg.Config.Optimizer.NetworkTuning = false;
         _cfg.Save();
-        var msg = $"Сеть оптимизирована: DNS сброшен, удалено {removed} временных файлов, RakNet буст активен";
+        var msg = $"Сеть очищена: DNS сброшен, удалено {removed} временных файлов";
         _log.Ok("NetFix", msg);
         return new { ok = true, removedFiles = removed, freedBytes = freed, message = msg };
     }
@@ -1356,7 +1356,7 @@ public sealed class OptimizerService
         catch { }
 
         RunCmdOutput("ipconfig", "/flushdns");
-        _cfg.Config.Optimizer.NetworkTuning = true;
+        _cfg.Config.Optimizer.NetworkTuning = false;
         _cfg.Config.Optimizer.AutoFixImages = true;
         _cfg.Save();
 

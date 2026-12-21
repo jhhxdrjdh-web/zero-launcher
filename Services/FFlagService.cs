@@ -34,12 +34,6 @@ public sealed class FFlagService
         }
 
         var flags = CompilePresets(presets);
-        if (_cfg.Config.Optimizer.Enabled && _cfg.Config.Optimizer.NetworkTuning)
-        {
-            flags["DFIntConnectionMTUSize"] = 1400;
-            flags["DFIntRakNetResendRttMultiple"] = 1;
-            flags["DFIntMaxProcessPacketsJobScaling"] = 200;
-        }
         if (_cfg.Config.Optimizer.AutoFixImages)
         {
             flags["DFFlagHttpUseRbxStorage10"] = true;
