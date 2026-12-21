@@ -299,10 +299,11 @@ public sealed class AccountService : IDisposable
         try
         {
             if (!Directory.Exists(AppPaths.RobloxLogsDir)) return;
-            if (string.IsNullOrEmpty(run.LogFile) || !File.Exists(run.LogFile))
+            if (string.IsNullOrEmpty(run.LogFile) || !File.Exists(run.LogFile) || run.LogFile.Contains("CrashHandler", StringComparison.OrdinalIgnoreCase))
             {
                 var pidTag = $"_{pid}_";
                 var files = Directory.EnumerateFiles(AppPaths.RobloxLogsDir, "*_Player_*.log")
+                    .Where(f => !f.Contains("CrashHandler", StringComparison.OrdinalIgnoreCase))
                     .Select(f => new FileInfo(f))
                     .OrderByDescending(f => f.LastWriteTimeUtc)
                     .Take(12)

@@ -281,6 +281,7 @@ public sealed class SessionMonitorService : IDisposable
     {
         if (!Directory.Exists(AppPaths.RobloxLogsDir)) return;
         var latest = Directory.EnumerateFiles(AppPaths.RobloxLogsDir, "*.log")
+            .Where(f => !f.Contains("CrashHandler", StringComparison.OrdinalIgnoreCase))
             .Select(f => new FileInfo(f))
             .OrderByDescending(f => f.LastWriteTimeUtc)
             .FirstOrDefault();
@@ -489,6 +490,7 @@ public sealed class SessionMonitorService : IDisposable
             return new { file = "", lines = Array.Empty<string>() };
 
         var latest = Directory.EnumerateFiles(AppPaths.RobloxLogsDir, "*.log")
+            .Where(f => !f.Contains("CrashHandler", StringComparison.OrdinalIgnoreCase))
             .Select(f => new FileInfo(f))
             .OrderByDescending(f => f.LastWriteTimeUtc)
             .FirstOrDefault();

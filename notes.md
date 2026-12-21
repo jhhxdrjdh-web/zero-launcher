@@ -1,2 +1,2 @@
 ### Исправления
-- **Загрузка картинок и аватаров в Roblox** — убрал агрессивные HTTP/curl-флаги (`DFIntHttpCurlConnectionCacheSize = 64`, `DFIntHttpBatchApi_maxReqs = 50`, `DFIntHttpCacheCleanMinFilesRequired = 0`), из-за которых при работе через VPN/TUN рвались TLS-соединения к `tr.rbxcdn.com` и часть превью оставалась серой.
+- **Статус «В игре» и подсчёт времени** — исключил логи `CrashHandler_last.log` при отслеживании сессий Roblox. Из-за них лаунчер читал не тот файл, держал оранжевый статус загрузки и не считал время в общей таблице игр.
