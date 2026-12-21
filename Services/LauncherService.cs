@@ -235,7 +235,7 @@ public sealed class LauncherService : IDisposable
 
             var existingRbx = Process.GetProcessesByName("RobloxPlayerBeta");
             var hadRunning = existingRbx.Length > 0;
-            foreach (var p in existingRbx) p.Dispose();
+            foreach (var rp in existingRbx) rp.Dispose();
             var needMulti = _cfg.Config.Integrations.MultiInstance || hadRunning;
             var multiOk = !needMulti || SyncMultiInstanceMutex(true);
             if (_cfg.Config.Integrations.MultiInstance && hadRunning && !multiOk)

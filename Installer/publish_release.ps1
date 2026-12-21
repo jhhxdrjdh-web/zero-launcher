@@ -7,6 +7,7 @@ $updateZip = Join-Path $outDir 'LumiLauncher-update.zip'
 
 # Build fresh Release + Setup EXE
 powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'build_installer.ps1')
+if ($LASTEXITCODE -ne 0) { throw "build_installer.ps1 failed with exit code $LASTEXITCODE" }
 
 New-Item -ItemType Directory -Path $outDir -Force | Out-Null
 if (Test-Path $stageDir) { Remove-Item $stageDir -Recurse -Force }
