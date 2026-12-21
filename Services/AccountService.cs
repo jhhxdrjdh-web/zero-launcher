@@ -124,7 +124,7 @@ public sealed class AccountService : IDisposable
         _api = api;
         _log = log;
         _filePath = Path.Combine(AppPaths.BaseDir, "accounts.json");
-        _http = new HttpClient { Timeout = TimeSpan.FromSeconds(12) };
+        _http = new HttpClient(new HttpClientHandler { UseCookies = false }) { Timeout = TimeSpan.FromSeconds(12) };
         _http.DefaultRequestHeaders.UserAgent.ParseAdd("Roblox/WinInet");
         Load();
         SyncAccountStatsToPlaytime();
@@ -332,12 +332,12 @@ public sealed class AccountService : IDisposable
             var chunk = sr.ReadToEnd();
             run.LogOffset = fs.Position;
 
-            var authRx = new Regex(@"(?:""userId""\s*:\s*|LocalPlayer[^;\r\n]{0,40}?UserId[:=\s]+|FLog::LoginManager[^;\r\n]{0,60}?userId[:=\s]+)(\d{4,})", RegexOptions.IgnoreCase);
-            var am = authRx.Match(chunk);
-            var um = am.Success ? am : (run.UserId == 0 ? RxUserId.Match(chunk) : Match.Empty);
-            if (um.Success && long.TryParse(um.Groups[1].Value, out var uid) && uid > 0 && uid != run.UserId)
+            if (run.UserId == 0)
             {
-                if (am.Success || run.UserId == 0)
+                var authRx = new Regex(@"(?:LocalPlayer[^;\r\n]{0,40}?UserId[:=\s]+|FLog::LoginManager[^;\r\n]{0,60}?userId[:=\s]+)(\d{4,})", RegexOptions.IgnoreCase);
+                var am = authRx.Match(chunk);
+                var um = am.Success ? am : RxUserId.Match(chunk);
+                if (um.Success && long.TryParse(um.Groups[1].Value, out var uid) && uid > 0)
                 {
                     run.UserId = uid;
                     SavedAccount? saved = null;
