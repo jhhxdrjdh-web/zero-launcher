@@ -94,6 +94,13 @@ public sealed class OptimizerSettings
     public bool WindowedGameOptimizations { get; set; } = false;
     public List<string> SessionPauseApps { get; set; } = new();
     public double LastFreedRamMb { get; set; } = 0;
+    public double TotalFreedRamMb { get; set; } = 0;
+    public bool AutoRamCleanEnabled { get; set; } = true;
+    public int AutoRamCleanIntervalSec { get; set; } = 60;
+    public int AutoRamCleanThresholdPct { get; set; } = 75;
+    public bool SkipFocusedRamTrim { get; set; } = true;
+    public bool MultiRobloxAntiLagEnabled { get; set; } = true;
+    public string MultiRobloxBgPriority { get; set; } = "BelowNormal";
 }
 
 public sealed class FFlagSettings

@@ -869,6 +869,46 @@ window.ViewsCore = (() => {
         </div>
       </div>
 
+      <!-- 1.5 Dedicated RAM Auto-Cleaner & Multi-Roblox Anti-Lag -->
+      <div class="card">
+        <div class="card-head">
+          <div class="card-title"><svg class="ic"><use href="#i-cpu"/></svg>ОЗУ и защита ПК при мульти-окнах</div>
+          <div class="flex-row" style="gap:6px;flex-wrap:wrap">
+            ${opt.totalFreedRamMb > 0 ? `<span class="badge badge-live">Всего освобождено: ${Math.round(opt.totalFreedRamMb)} МБ</span>` : ""}
+            <button class="btn btn-sm btn-primary" id="opt-trim-ram-card">Очистить ОЗУ сейчас</button>
+          </div>
+        </div>
+        <div class="grid-2" style="gap:0 20px">
+          <div>
+            <div class="set-row">
+              <div><div class="set-name">Авто-очиститель ОЗУ у Roblox <span class="badge badge-live">Безопасно</span></div><div class="set-sub">Подрезает лишний Working Set у запущенных окон по таймеру</div></div>
+              <label class="switch sm"><input type="checkbox" data-opt-b="autoRamCleanEnabled" ${opt.autoRamCleanEnabled !== false ? "checked" : ""}><span></span></label>
+            </div>
+            <div class="set-row">
+              <div><div class="set-name">Интервал и порог ОЗУ</div><div class="set-sub">Не чистит зря, пока памяти достаточно</div></div>
+              <div class="flex-row" style="gap:6px">
+                <select class="select" id="opt-ram-int">${[[30,"30 сек"],[60,"1 мин"],[120,"2 мин"],[300,"5 мин"]].map(([v,l]) => `<option value="${v}" ${(opt.autoRamCleanIntervalSec || 60) === v ? "selected" : ""}>${l}</option>`).join("")}</select>
+                <select class="select" id="opt-ram-thr">${[[0,"Всегда"],[65,"≥ 65%"],[75,"≥ 75%"],[85,"≥ 85%"]].map(([v,l]) => `<option value="${v}" ${(opt.autoRamCleanThresholdPct ?? 75) === v ? "selected" : ""}>${l}</option>`).join("")}</select>
+              </div>
+            </div>
+            <div class="set-row">
+              <div><div class="set-name">Не трогать активное окно игры</div><div class="set-sub">Чистит только фоновые окна без микрофризов в текущей игре</div></div>
+              <label class="switch sm"><input type="checkbox" data-opt-b="skipFocusedRamTrim" ${opt.skipFocusedRamTrim !== false ? "checked" : ""}><span></span></label>
+            </div>
+          </div>
+          <div>
+            <div class="set-row">
+              <div><div class="set-name">Защита от лагов при мульти-окнах <span class="badge badge-live">Анти-фриз</span></div><div class="set-sub">Не даёт 2+ окнам Roblox захватить High приоритет и подвесить ПК</div></div>
+              <label class="switch sm"><input type="checkbox" data-opt-b="multiRobloxAntiLagEnabled" ${opt.multiRobloxAntiLagEnabled !== false ? "checked" : ""}><span></span></label>
+            </div>
+            <div class="set-row">
+              <div><div class="set-name">Приоритет фоновых окон Roblox</div><div class="set-sub">Активное окно — AboveNormal, остальные автоматически ниже</div></div>
+              <select class="select" id="opt-multi-bgprio">${[["BelowNormal","Ниже среднего"],["Idle","Минимум (Idle)"]].map(([v,l]) => `<option value="${v}" ${(opt.multiRobloxBgPriority || "BelowNormal") === v ? "selected" : ""}>${l}</option>`).join("")}</select>
+            </div>
+          </div>
+        </div>
+      </div>
+
       <!-- 2. Windows, GPU, MMCSS & Weak Laptop -->
       <div class="grid-2">
         <div class="card">
@@ -1055,6 +1095,18 @@ window.ViewsCore = (() => {
         const r = await A().invoke("backup.createRestorePoint", { description: "Lumi Launcher Backup" });
         A().toast(r.message || "Готово", r.ok ? "ok" : "warn");
       };
+      const trimCardBtn = root.querySelector("#opt-trim-ram-card");
+      if (trimCardBtn) trimCardBtn.onclick = async () => {
+        const r = await A().invoke("optimizer.trimRam");
+        if (r.count > 0) { opt.lastFreedRamMb = r.freedMb; opt.totalFreedRamMb = r.totalFreedMb ?? opt.totalFreedRamMb; A().renderView(); }
+        A().toast(r.count > 0 ? `Освобождено ${r.freedMb} МБ у ${r.count} окон Roblox` : "Roblox сейчас не запущен", r.count > 0 ? "ok" : "info");
+      };
+      const ramInt = root.querySelector("#opt-ram-int");
+      if (ramInt) ramInt.onchange = (e) => { opt.autoRamCleanIntervalSec = parseInt(e.target.value, 10) || 60; A().saveConfig(true); };
+      const ramThr = root.querySelector("#opt-ram-thr");
+      if (ramThr) ramThr.onchange = (e) => { opt.autoRamCleanThresholdPct = parseInt(e.target.value, 10); A().saveConfig(true); };
+      const bgPrio = root.querySelector("#opt-multi-bgprio");
+      if (bgPrio) bgPrio.onchange = (e) => { opt.multiRobloxBgPriority = e.target.value; A().saveConfig(true); };
       const trimBtn = root.querySelector("#opt-trim-ram-now");
       if (trimBtn) trimBtn.onclick = async () => {
         const r = await A().invoke("optimizer.trimRam");

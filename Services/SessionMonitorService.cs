@@ -76,6 +76,8 @@ public sealed class SessionMonitorService : IDisposable
     private string _lastPingAlertJob = "";
     private DateTime _lastPingRefresh = DateTime.MinValue;
     private DateTime _lastAntiAfk = DateTime.UtcNow;
+    private DateTime _lastAutoRamClean = DateTime.MinValue;
+    private DateTime _lastMultiBalance = DateTime.MinValue;
 
     [DllImport("user32.dll")]
     private static extern bool PostMessage(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
@@ -227,6 +229,23 @@ public sealed class SessionMonitorService : IDisposable
         {
             if (rbxRamMb > 0) _sessionRamSamples.Add(rbxRamMb);
             _sessionCpuSamples.Add(sysCpu);
+
+            var opt = _cfg.Config.Optimizer;
+            if (opt.Enabled && procs.Length >= 2 && opt.MultiRobloxAntiLagEnabled && (DateTime.UtcNow - _lastMultiBalance).TotalSeconds >= 3)
+            {
+                _lastMultiBalance = DateTime.UtcNow;
+                _opt.BalanceMultiRobloxPriorities();
+            }
+            if (opt.Enabled && opt.AutoRamCleanEnabled)
+            {
+                var interval = Math.Clamp(opt.AutoRamCleanIntervalSec, 20, 600);
+                if ((DateTime.UtcNow - _lastAutoRamClean).TotalSeconds >= interval
+                    && (opt.AutoRamCleanThresholdPct <= 0 || ramUsedPct >= opt.AutoRamCleanThresholdPct))
+                {
+                    _lastAutoRamClean = DateTime.UtcNow;
+                    _opt.TrimRobloxMemoryNow(skipForeground: opt.SkipFocusedRamTrim);
+                }
+            }
         }
         if (!IsUiVisible && !needOverlay) return;
         var sesSec = running && State.SessionStartUnix > 0 ? DateTimeOffset.UtcNow.ToUnixTimeSeconds() - State.SessionStartUnix : 0;

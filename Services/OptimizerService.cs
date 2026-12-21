@@ -51,6 +51,12 @@ public sealed class OptimizerService
     [DllImport("user32.dll")]
     private static extern bool EnumDisplaySettings(string? deviceName, int modeNum, ref DEVMODE devMode);
 
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetForegroundWindow();
+
+    [DllImport("user32.dll")]
+    private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
+
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Ansi)]
     private struct DEVMODE
     {
@@ -480,14 +486,21 @@ public sealed class OptimizerService
     }
 
     // Trim working set of running Roblox processes and return exact MB reclaimed
-    public object TrimRobloxMemoryNow()
+    public object TrimRobloxMemoryNow(bool skipForeground = false)
     {
+        uint fgPid = 0;
+        if (skipForeground)
+        {
+            var fg = GetForegroundWindow();
+            if (fg != IntPtr.Zero) GetWindowThreadProcessId(fg, out fgPid);
+        }
         long before = 0, after = 0;
         int count = 0;
         foreach (var p in Process.GetProcessesByName("RobloxPlayerBeta"))
         {
             try
             {
+                if (skipForeground && fgPid > 0 && (uint)p.Id == fgPid) continue;
                 before += p.WorkingSet64;
                 EmptyWorkingSet(p.Handle);
                 p.Refresh();
@@ -498,13 +511,65 @@ public sealed class OptimizerService
             finally { p.Dispose(); }
         }
         var freedMb = Math.Max(0, (before - after) / 1048576.0);
-        if (count > 0)
+        if (count > 0 && freedMb > 0.5)
         {
             _cfg.Config.Optimizer.LastFreedRamMb = Math.Round(freedMb, 1);
+            _cfg.Config.Optimizer.TotalFreedRamMb = Math.Round(_cfg.Config.Optimizer.TotalFreedRamMb + freedMb, 1);
             _cfg.Save();
             _log.Ok("Optimizer", $"RAM Trim: освобождено {freedMb:F1} МБ у {count} проц. Roblox");
         }
-        return new { count, freedMb = Math.Round(freedMb, 1), afterMb = Math.Round(after / 1048576.0, 1) };
+        return new
+        {
+            count,
+            freedMb = Math.Round(freedMb, 1),
+            totalFreedMb = Math.Round(_cfg.Config.Optimizer.TotalFreedRamMb, 1),
+            afterMb = Math.Round(after / 1048576.0, 1)
+        };
+    }
+
+    // Prevent multiple Roblox windows from starving Windows or the active game
+    public int BalanceMultiRobloxPriorities()
+    {
+        var opt = _cfg.Config.Optimizer;
+        if (!opt.Enabled || !opt.MultiRobloxAntiLagEnabled) return 0;
+
+        var procs = Process.GetProcessesByName("RobloxPlayerBeta");
+        if (procs.Length < 2)
+        {
+            foreach (var p in procs) p.Dispose();
+            return 0;
+        }
+
+        uint fgPid = 0;
+        var fg = GetForegroundWindow();
+        if (fg != IntPtr.Zero) GetWindowThreadProcessId(fg, out fgPid);
+
+        var activePrio = opt.ProcessPriority switch
+        {
+            "High" => ProcessPriorityClass.AboveNormal, // Cap to AboveNormal when 2+ windows run so PC never freezes
+            "AboveNormal" => ProcessPriorityClass.AboveNormal,
+            _ => ProcessPriorityClass.Normal
+        };
+        var bgPrio = string.Equals(opt.MultiRobloxBgPriority, "Idle", StringComparison.OrdinalIgnoreCase)
+            ? ProcessPriorityClass.Idle
+            : ProcessPriorityClass.BelowNormal;
+
+        int adjusted = 0;
+        foreach (var p in procs)
+        {
+            try
+            {
+                var target = (fgPid > 0 && (uint)p.Id == fgPid) ? activePrio : bgPrio;
+                if (p.PriorityClass != target)
+                {
+                    p.PriorityClass = target;
+                    adjusted++;
+                }
+            }
+            catch { }
+            finally { p.Dispose(); }
+        }
+        return adjusted;
     }
 
     // Benchmark real DNS query latency to www.roblox.com (Current, Cloudflare, Google, Quad9)
