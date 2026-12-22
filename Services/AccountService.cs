@@ -29,6 +29,10 @@ public sealed class SavedAccount
     public string AddedAt { get; set; } = DateTime.Now.ToString("dd.MM.yyyy HH:mm");
     public long TotalPlaySec { get; set; }
     public Dictionary<string, PlacePlayStat> PlaceStats { get; set; } = new();
+    public string Group { get; set; } = "";
+    public string Note { get; set; } = "";
+    public string DefaultLink { get; set; } = "";
+    public bool? CookieValid { get; set; }
 }
 
 public sealed class ActiveSessionSnapshot
@@ -78,6 +82,7 @@ public sealed class ActiveAccountRun
     public long PlaceLastSavedUnix { get; set; }
     public int PlaceCommittedSec { get; set; }
     public bool PlaceSessionCounted { get; set; }
+    public long DisconnectedSinceUnix { get; set; }
 
     public string GetAccountKey()
     {
@@ -94,10 +99,21 @@ public sealed class AccountService : IDisposable
     [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr hWnd);
     [DllImport("user32.dll")] private static extern bool IsIconic(IntPtr hWnd);
     [DllImport("user32.dll")] private static extern bool MoveWindow(IntPtr hWnd, int X, int Y, int nWidth, int nHeight, bool bRepaint);
+    [DllImport("user32.dll")] private static extern int GetWindowLong(IntPtr hWnd, int nIndex);
+    [DllImport("user32.dll")] private static extern int SetWindowLong(IntPtr hWnd, int nIndex, int dwNewLong);
+    [DllImport("user32.dll")] private static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);
 
     private const int SW_MINIMIZE = 6;
     private const int SW_RESTORE = 9;
     private const int SW_SHOW = 5;
+    private const int GWL_STYLE = -16;
+    private const int WS_CAPTION = 0x00C00000;
+    private const int WS_THICKFRAME = 0x00040000;
+    private const uint SWP_NOACTIVATE = 0x0010;
+    private const uint SWP_FRAMECHANGED = 0x0020;
+    private const uint SWP_SHOWWINDOW = 0x0040;
+    private static readonly IntPtr HWND_TOPMOST = new(-1);
+    private static readonly IntPtr HWND_NOTOPMOST = new(-2);
 
     private static readonly Regex RxJoin = new(@"Joining game '([0-9a-f\-]+)' place (\d+)", RegexOptions.IgnoreCase | RegexOptions.Compiled);
     private static readonly Regex RxJoinAlt = new(@"GameJoinUtil.*placeId[=:\s]+(\d+)", RegexOptions.IgnoreCase | RegexOptions.Compiled);
@@ -112,6 +128,9 @@ public sealed class AccountService : IDisposable
     private readonly object _lock = new();
     private readonly object _ptLock = new();
     private readonly ConcurrentDictionary<int, ActiveAccountRun> _activePids = new();
+    private readonly ConcurrentDictionary<string, (string rawLink, long placeId, string jobId, long lastRelaunch)> _relaunchTargets = new();
+    private readonly ConcurrentDictionary<int, bool> _userClosedPids = new();
+    public event Func<string, string, long, string, Task>? AutoRelaunchRequested;
     private readonly ConcurrentDictionary<long, (long uid, string name, string creator, string icon, string banner)> _placeMetaCache = new();
     private readonly ConcurrentDictionary<long, (string disp, string user, string avatar)> _userMetaCache = new();
     private readonly CancellationTokenSource _cts = new();
@@ -170,6 +189,91 @@ public sealed class AccountService : IDisposable
         {
             run.Status = "loading";
         }
+    }
+
+    public void RegisterLaunchTarget(string accountId, string rawLink, long placeId, string jobId = "")
+    {
+        if (string.IsNullOrEmpty(accountId)) return;
+        _relaunchTargets[accountId] = (rawLink ?? "", placeId, jobId ?? "", DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+    }
+
+    public void ClearLaunchTarget(string accountId)
+    {
+        if (!string.IsNullOrEmpty(accountId)) _relaunchTargets.TryRemove(accountId, out _);
+    }
+
+    public void ClearAllLaunchTargets() => _relaunchTargets.Clear();
+
+    public string GetAccountDefaultLink(string accountId)
+    {
+        lock (_lock) { return _accounts.FirstOrDefault(a => a.Id == accountId)?.DefaultLink ?? ""; }
+    }
+
+    public bool UpdateAccountMeta(string id, string group, string note, string defaultLink)
+    {
+        lock (_lock)
+        {
+            var acc = _accounts.FirstOrDefault(a => a.Id == id);
+            if (acc == null) return false;
+            acc.Group = (group ?? "").Trim();
+            acc.Note = (note ?? "").Trim();
+            acc.DefaultLink = (defaultLink ?? "").Trim();
+        }
+        Save();
+        return true;
+    }
+
+    public async Task<(int checkedCount, int validCount, int expiredCount)> CheckAllCookiesAsync()
+    {
+        List<(string id, string enc)> items;
+        lock (_lock) { items = _accounts.Select(a => (a.Id, a.EncryptedCookie)).ToList(); }
+        int valid = 0, expired = 0;
+        using var sem = new SemaphoreSlim(4);
+        await Task.WhenAll(items.Select(async it =>
+        {
+            await sem.WaitAsync();
+            try
+            {
+                bool ok = false;
+                try
+                {
+                    var ck = Unprotect(it.enc);
+                    using var req = new HttpRequestMessage(HttpMethod.Get, "https://users.roblox.com/v1/users/authenticated");
+                    req.Headers.Add("Cookie", $".ROBLOSECURITY={ck}");
+                    using var resp = await _http.SendAsync(req);
+                    ok = resp.IsSuccessStatusCode;
+                }
+                catch { ok = false; }
+                lock (_lock)
+                {
+                    var acc = _accounts.FirstOrDefault(a => a.Id == it.id);
+                    if (acc != null) acc.CookieValid = ok;
+                }
+                if (ok) Interlocked.Increment(ref valid);
+                else Interlocked.Increment(ref expired);
+            }
+            finally { sem.Release(); }
+        }));
+        Save();
+        return (items.Count, valid, expired);
+    }
+
+    public async Task<(int added, int failed, string lastError)> BulkAddCookiesAsync(string rawText)
+    {
+        var lines = (rawText ?? "").Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)
+            .Select(l => l.Trim())
+            .Where(l => l.Length > 20)
+            .Distinct()
+            .ToList();
+        int added = 0, failed = 0;
+        string lastErr = "";
+        foreach (var ck in lines)
+        {
+            var r = await AddFromCookieAsync(ck);
+            if (r.ok) added++;
+            else { failed++; lastErr = r.message; }
+        }
+        return (added, failed, lastErr);
     }
 
     public bool ResetPlaytime(string accountId)
@@ -283,6 +387,29 @@ public sealed class AccountService : IDisposable
                     FinalizeRunPlaceSession(kv.Value, now);
                     _activePids.TryRemove(kv.Key, out _);
                     exitedAny = true;
+                    var wasUserClosed = _userClosedPids.TryRemove(kv.Key, out _);
+                    if (!wasUserClosed && _cfg.Config.Integrations.AutoRelaunchCrashed && !string.IsNullOrEmpty(kv.Value.AccountId))
+                        TryTriggerAutoRelaunch(kv.Value.AccountId, now);
+                }
+                else if (_cfg.Config.Integrations.AutoRelaunchCrashed && kv.Value.Status == "disconnected" && !string.IsNullOrEmpty(kv.Value.AccountId))
+                {
+                    if (kv.Value.DisconnectedSinceUnix == 0) kv.Value.DisconnectedSinceUnix = now;
+                    else if (now - kv.Value.DisconnectedSinceUnix >= 12)
+                    {
+                        kv.Value.DisconnectedSinceUnix = now + 60;
+                        var discPid = kv.Key;
+                        var discAcc = kv.Value.AccountId;
+                        _ = Task.Run(async () =>
+                        {
+                            _userClosedPids[discPid] = true;
+                            await CloseSessionAsync(discPid, clearTarget: false);
+                            TryTriggerAutoRelaunch(discAcc, DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+                        });
+                    }
+                }
+                else if (kv.Value.Status != "disconnected")
+                {
+                    kv.Value.DisconnectedSinceUnix = 0;
                 }
             }
 
@@ -291,6 +418,19 @@ public sealed class AccountService : IDisposable
                 _lastSave = DateTime.UtcNow;
                 Save();
             }
+        }
+    }
+
+    private void TryTriggerAutoRelaunch(string accountId, long nowUnix)
+    {
+        if (!_relaunchTargets.TryGetValue(accountId, out var t)) return;
+        if (nowUnix - t.lastRelaunch < 25) return;
+        _relaunchTargets[accountId] = (t.rawLink, t.placeId, t.jobId, nowUnix);
+        var handler = AutoRelaunchRequested;
+        if (handler != null)
+        {
+            _log.Warn("Accounts", $"Auto-relaunch triggered for account {accountId}");
+            _ = Task.Run(() => handler(accountId, t.rawLink, t.placeId, t.jobId));
         }
     }
 
@@ -1039,7 +1179,20 @@ public sealed class AccountService : IDisposable
         return n;
     }
 
-    public int TileSessions()
+    public object[] GetMonitors()
+    {
+        var screens = System.Windows.Forms.Screen.AllScreens;
+        return screens.Select((s, i) => (object)new
+        {
+            index = i,
+            name = s.Primary ? $"Основной ({s.Bounds.Width}×{s.Bounds.Height})" : $"Монитор {i + 1} ({s.Bounds.Width}×{s.Bounds.Height})",
+            primary = s.Primary,
+            width = s.WorkingArea.Width,
+            height = s.WorkingArea.Height
+        }).ToArray();
+    }
+
+    public int TileSessions(int cols = 0, int rows = 0, int monitorIndex = 0, bool borderless = false, bool topMost = false, int gap = 0)
     {
         var handles = new List<IntPtr>();
         foreach (var pid in _activePids.Keys.OrderBy(x => x))
@@ -1052,24 +1205,39 @@ public sealed class AccountService : IDisposable
             catch { }
         }
         if (handles.Count == 0) return 0;
-        var wa = System.Windows.Forms.Screen.PrimaryScreen?.WorkingArea ?? new System.Drawing.Rectangle(0, 0, 1920, 1040);
-        int cols = (int)Math.Ceiling(Math.Sqrt(handles.Count));
-        int rows = (int)Math.Ceiling(handles.Count / (double)cols);
-        int cellW = wa.Width / cols;
-        int cellH = wa.Height / rows;
+        var screens = System.Windows.Forms.Screen.AllScreens;
+        var screen = (monitorIndex >= 0 && monitorIndex < screens.Length) ? screens[monitorIndex] : System.Windows.Forms.Screen.PrimaryScreen;
+        var wa = screen?.WorkingArea ?? new System.Drawing.Rectangle(0, 0, 1920, 1040);
+        gap = Math.Clamp(gap, 0, 24);
+        int c = cols > 0 ? cols : (int)Math.Ceiling(Math.Sqrt(handles.Count));
+        int r = rows > 0 ? rows : (int)Math.Ceiling(handles.Count / (double)c);
+        int cellW = Math.Max(200, (wa.Width - gap * (c + 1)) / c);
+        int cellH = Math.Max(150, (wa.Height - gap * (r + 1)) / r);
         for (int i = 0; i < handles.Count; i++)
         {
-            int col = i % cols, row = i / cols;
+            int col = i % c, row = (i / c) % r;
             var h = handles[i];
             if (IsIconic(h)) ShowWindow(h, SW_RESTORE);
             else ShowWindow(h, SW_SHOW);
-            MoveWindow(h, wa.Left + col * cellW, wa.Top + row * cellH, cellW, cellH, true);
+            try
+            {
+                int style = GetWindowLong(h, GWL_STYLE);
+                int newStyle = borderless ? (style & ~(WS_CAPTION | WS_THICKFRAME)) : (style | WS_CAPTION | WS_THICKFRAME);
+                if (newStyle != style) SetWindowLong(h, GWL_STYLE, newStyle);
+            }
+            catch { }
+            int x = wa.Left + gap + col * (cellW + gap);
+            int y = wa.Top + gap + row * (cellH + gap);
+            SetWindowPos(h, topMost ? HWND_TOPMOST : HWND_NOTOPMOST, x, y, cellW, cellH, SWP_FRAMECHANGED | SWP_SHOWWINDOW | SWP_NOACTIVATE);
         }
         return handles.Count;
     }
 
-    public async Task<bool> CloseSessionAsync(int pid)
+    public async Task<bool> CloseSessionAsync(int pid, bool clearTarget = true)
     {
+        _userClosedPids[pid] = true;
+        if (clearTarget && _activePids.TryGetValue(pid, out var run) && !string.IsNullOrEmpty(run.AccountId))
+            ClearLaunchTarget(run.AccountId);
         try
         {
             using var p = Process.GetProcessById(pid);
@@ -1144,6 +1312,10 @@ public sealed class AccountService : IDisposable
                     isPlaying = run != null,
                     activePlaceName = run?.PlaceName ?? "",
                     activeSessionSec = run != null ? Math.Max(0, now - run.StartedUnix) : 0,
+                    group = a.Group ?? "",
+                    note = a.Note ?? "",
+                    defaultLink = a.DefaultLink ?? "",
+                    cookieValid = a.CookieValid,
                     places
                 };
             }).ToArray();

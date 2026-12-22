@@ -36,6 +36,39 @@ public sealed class BridgeService
         _cfg = cfg; _api = api; _ver = ver; _fflags = fflags;
         _fonts = fonts; _mods = mods; _opt = opt; _launcher = launcher;
         _mon = mon; _rpc = rpc; _accounts = accounts; _updater = updater; _charts = charts; _privateServers = privateServers; _backups = backups; _log = log;
+        _accounts.AutoRelaunchRequested += HandleAutoRelaunchAsync;
+    }
+
+    private async Task HandleAutoRelaunchAsync(string accId, string rawLink, long placeId, string jobId)
+    {
+        try
+        {
+            await Task.Delay(3000);
+            if (!_cfg.Config.Integrations.AutoRelaunchCrashed) return;
+            var effLink = !string.IsNullOrWhiteSpace(rawLink) ? rawLink : _accounts.GetAccountDefaultLink(accId);
+            var (usePid, useLinkCode, useJob, shareCode) = string.IsNullOrWhiteSpace(effLink)
+                ? (placeId, "", jobId, "")
+                : AccountService.ParseTargetLink(effLink);
+            if (usePid <= 0 && placeId > 0) usePid = placeId;
+            if (string.IsNullOrEmpty(useJob) && !string.IsNullOrEmpty(jobId)) useJob = jobId;
+            string useAccessCode = "";
+            if (!string.IsNullOrEmpty(shareCode) || !string.IsNullOrEmpty(useLinkCode))
+            {
+                var rr = await _accounts.ResolvePrivateServerAsync(accId, effLink);
+                if (rr.ok) { usePid = rr.placeId; useLinkCode = rr.linkCode; useAccessCode = rr.accessCode; }
+            }
+            var (tok, ticket, _) = await _accounts.GetAuthTicketAsync(accId);
+            if (!tok) return;
+            var uri = AccountService.BuildLaunchUri(ticket, usePid, useLinkCode, useJob, useAccessCode);
+            var lr = await _launcher.LaunchRobloxAsync(rawProtocolUri: uri);
+            if (lr.ok)
+            {
+                string gName = "";
+                if (usePid > 0) { try { gName = (await _api.GetGameDetailsAsync(usePid)).name; } catch { } }
+                _accounts.TrackLaunchedPid(lr.pid, accId, usePid, gName);
+            }
+        }
+        catch { }
     }
 
     public async Task<object?> DispatchAsync(string method, JsonElement payload)
@@ -476,7 +509,9 @@ public sealed class BridgeService
                     _accounts.TrackLaunchedPid(res.pid, "", pidArg, "");
                 return new { ok = res.ok, message = res.message, pid = res.pid };
             }
-            case "launcher.killAll": return new { ok = true, killed = _launcher.KillAllRoblox() };
+            case "launcher.killAll":
+                _accounts.ClearAllLaunchTargets();
+                return new { ok = true, killed = _launcher.KillAllRoblox() };
             case "launcher.previewSplash":
                 _ = _launcher.PreviewSplashAsync();
                 return new { ok = true };
@@ -686,8 +721,70 @@ public sealed class BridgeService
                 return new { ok = _accounts.MinimizeSession((int)GetLong(payload, "pid")) };
             case "accounts.sessionMinimizeAll":
                 return new { ok = true, count = _accounts.MinimizeAllSessions() };
+            case "accounts.monitors":
+                return new { monitors = _accounts.GetMonitors() };
             case "accounts.sessionTile":
-                return new { ok = true, count = _accounts.TileSessions() };
+            {
+                var ic = _cfg.Config.Integrations;
+                var cols = (int)GetLong(payload, "cols", ic.TileCols);
+                var rows = (int)GetLong(payload, "rows", ic.TileRows);
+                var mon = (int)GetLong(payload, "monitor", ic.TileMonitor);
+                var borderless = GetBool(payload, "borderless", ic.TileBorderless);
+                var topMost = GetBool(payload, "topMost", ic.TileTopMost);
+                var gap = (int)GetLong(payload, "gap", ic.TileGap);
+                if (GetBool(payload, "save", false))
+                {
+                    ic.TileCols = cols; ic.TileRows = rows; ic.TileMonitor = mon;
+                    ic.TileBorderless = borderless; ic.TileTopMost = topMost; ic.TileGap = gap;
+                    _cfg.Save();
+                }
+                return new { ok = true, count = _accounts.TileSessions(cols, rows, mon, borderless, topMost, gap) };
+            }
+            case "accounts.updateMeta":
+            {
+                var ok = _accounts.UpdateAccountMeta(GetStr(payload, "id"), GetStr(payload, "group"), GetStr(payload, "note"), GetStr(payload, "defaultLink"));
+                return new { ok, accounts = _accounts.GetPublicList() };
+            }
+            case "accounts.checkCookies":
+            {
+                var (chk, val, exp) = await _accounts.CheckAllCookiesAsync();
+                return new { ok = true, checkedCount = chk, validCount = val, expiredCount = exp, accounts = _accounts.GetPublicList(), message = exp > 0 ? $"Проверено {chk}: активных {val}, истёкших {exp}" : $"Все {val} токенов активны" };
+            }
+            case "accounts.addCookiesBulk":
+            {
+                var raw = GetStr(payload, "cookies");
+                var (added, failed, err) = await _accounts.BulkAddCookiesAsync(raw);
+                return new { ok = added > 0, added, failed, message = added > 0 ? $"Добавлено: {added}" + (failed > 0 ? $", ошибок: {failed}" : "") : (string.IsNullOrEmpty(err) ? "Токены не найдены" : err), accounts = _accounts.GetPublicList() };
+            }
+            case "accounts.presetsSave":
+            {
+                var name = GetStr(payload, "name").Trim();
+                if (string.IsNullOrWhiteSpace(name)) return new { ok = false, message = "Введите название пресета" };
+                var pids = new List<string>();
+                if (payload.TryGetProperty("accountIds", out var pa) && pa.ValueKind == JsonValueKind.Array)
+                    foreach (var el in pa.EnumerateArray()) { var s = el.GetString(); if (!string.IsNullOrEmpty(s)) pids.Add(s); }
+                if (pids.Count == 0) return new { ok = false, message = "Выберите хотя бы один аккаунт" };
+                var pr = new FarmPreset
+                {
+                    Name = name,
+                    AccountIds = pids,
+                    Link = GetStr(payload, "link").Trim(),
+                    AutoTile = GetBool(payload, "autoTile", true),
+                    TileBorderless = GetBool(payload, "tileBorderless", _cfg.Config.Integrations.TileBorderless),
+                    LaunchDelayMs = Math.Clamp((int)GetLong(payload, "delayMs", 3500), 1000, 15000)
+                };
+                _cfg.Config.FarmPresets.RemoveAll(x => x.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+                _cfg.Config.FarmPresets.Insert(0, pr);
+                _cfg.Save();
+                return new { ok = true, presets = _cfg.Config.FarmPresets, message = $"Пресет «{name}» сохранён" };
+            }
+            case "accounts.presetsDelete":
+            {
+                var pid = GetStr(payload, "id");
+                _cfg.Config.FarmPresets.RemoveAll(x => x.Id == pid);
+                _cfg.Save();
+                return new { ok = true, presets = _cfg.Config.FarmPresets };
+            }
             case "accounts.sessionClose":
                 return new { ok = await _accounts.CloseSessionAsync((int)GetLong(payload, "pid")), sessions = _accounts.GetActiveSessionsSnapshot() };
             case "accounts.sessionRejoin":
@@ -742,10 +839,12 @@ public sealed class BridgeService
             case "accounts.launch":
             {
                 var rawLink = GetStr(payload, "link");
-                var (placeId, privateCode, jobId, shareCode) = string.IsNullOrWhiteSpace(rawLink)
+                var delayMs = Math.Clamp((int)GetLong(payload, "delayMs", 3500), 1000, 15000);
+                var autoTile = GetBool(payload, "autoTile", false);
+                var (globalPid, globalPriv, globalJob, globalShare) = string.IsNullOrWhiteSpace(rawLink)
                     ? (0L, "", "", "")
                     : AccountService.ParseTargetLink(rawLink);
-                if (!string.IsNullOrWhiteSpace(rawLink) && placeId <= 0 && string.IsNullOrEmpty(shareCode))
+                if (!string.IsNullOrWhiteSpace(rawLink) && globalPid <= 0 && string.IsNullOrEmpty(globalShare))
                     return new { ok = false, message = "Неверная ссылка на игру или приватный сервер (или оставьте пустым)" };
 
                 var ids = new List<string>();
@@ -769,12 +868,14 @@ public sealed class BridgeService
                 string lastErr = "";
                 foreach (var accId in ids)
                 {
-                    long usePid = placeId;
-                    string useLinkCode = privateCode;
+                    var effLink = !string.IsNullOrWhiteSpace(rawLink) ? rawLink : _accounts.GetAccountDefaultLink(accId);
+                    var (usePid, useLinkCode, useJob, useShare) = string.IsNullOrWhiteSpace(effLink)
+                        ? (0L, "", "", "")
+                        : (!string.IsNullOrWhiteSpace(rawLink) ? (globalPid, globalPriv, globalJob, globalShare) : AccountService.ParseTargetLink(effLink));
                     string useAccessCode = "";
-                    if (!string.IsNullOrEmpty(shareCode) || !string.IsNullOrEmpty(privateCode))
+                    if (!string.IsNullOrEmpty(useShare) || !string.IsNullOrEmpty(useLinkCode))
                     {
-                        var rr = await _accounts.ResolvePrivateServerAsync(accId, rawLink);
+                        var rr = await _accounts.ResolvePrivateServerAsync(accId, effLink);
                         if (rr.ok)
                         {
                             usePid = rr.placeId;
@@ -786,7 +887,7 @@ public sealed class BridgeService
 
                     var (tok, ticket, terr) = await _accounts.GetAuthTicketAsync(accId);
                     if (!tok) { lastErr = terr; continue; }
-                    var uri = AccountService.BuildLaunchUri(ticket, usePid, useLinkCode, jobId, useAccessCode);
+                    var uri = AccountService.BuildLaunchUri(ticket, usePid, useLinkCode, useJob, useAccessCode);
                     var lr = await _launcher.LaunchRobloxAsync(rawProtocolUri: uri);
                     if (lr.ok)
                     {
@@ -797,9 +898,19 @@ public sealed class BridgeService
                             try { gName = (await _api.GetGameDetailsAsync(usePid)).name; } catch { }
                         }
                         _accounts.TrackLaunchedPid(lr.pid, accId, usePid, gName);
+                        _accounts.RegisterLaunchTarget(accId, effLink, usePid, useJob);
                     }
                     else lastErr = lr.message;
-                    if (ids.Count > 1) await Task.Delay(3500);
+                    if (ids.Count > 1) await Task.Delay(delayMs);
+                }
+                if (autoTile && started > 1)
+                {
+                    _ = Task.Run(async () =>
+                    {
+                        await Task.Delay(4500);
+                        var ic = _cfg.Config.Integrations;
+                        _accounts.TileSessions(ic.TileCols, ic.TileRows, ic.TileMonitor, ic.TileBorderless, ic.TileTopMost, ic.TileGap);
+                    });
                 }
                 return new { ok = started > 0, started, message = started > 0 ? $"Запущено окон: {started} из {ids.Count}" : lastErr };
             }

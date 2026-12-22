@@ -77,7 +77,7 @@
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                             <TextBlock x:Name="BrandTitleText" Text="LUMI LAUNCHER" FontWeight="Bold" FontSize="16" Foreground="#0F172A" />
                             <Border x:Name="VerPill" Margin="8,0,0,0" Padding="6,1.5" CornerRadius="5" Background="#B0FFFFFF" BorderBrush="#1A0F172A" BorderThickness="1" VerticalAlignment="Center">
-                                <TextBlock x:Name="VerText" Text="v3.6" FontFamily="Consolas" FontSize="10" FontWeight="SemiBold" Foreground="#475569" Typography.NumeralAlignment="Tabular" />
+                                <TextBlock x:Name="VerText" Text="v3.7" FontFamily="Consolas" FontSize="10" FontWeight="SemiBold" Foreground="#475569" Typography.NumeralAlignment="Tabular" />
                             </Border>
                         </StackPanel>
                         <TextBlock x:Name="SubTitleText" Text="Подготовка игрового окружения" Margin="0,3,0,0" FontSize="12" Foreground="#64748B" />

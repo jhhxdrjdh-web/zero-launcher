@@ -1320,6 +1320,15 @@ window.ViewsExtra = (() => {
     const sessions = state.activeSessions || [];
     const sel = state.selectedAccountIds || [];
     const ic = state.config.integrations;
+    const presets = state.config.farmPresets || [];
+    const groups = [...new Set(list.map(a => (a.group || "").trim()).filter(Boolean))];
+    const curGroup = state.accountGroupFilter || "all";
+    const curSearch = (state.accountSearch || "").trim().toLowerCase();
+    const filteredList = list.filter(a => {
+      if (curGroup !== "all" && (a.group || "").trim() !== curGroup) return false;
+      if (curSearch && !`${a.displayName} ${a.username} ${a.note || ""} ${a.group || ""}`.toLowerCase().includes(curSearch)) return false;
+      return true;
+    });
     const totalAll = list.reduce((s, a) => s + (a.totalPlaySec || 0), 0);
     const totalSesRam = sessions.reduce((s, x) => s + (x.ramBytes || 0), 0);
 
@@ -1331,7 +1340,7 @@ window.ViewsExtra = (() => {
         </div>
         <div class="page-actions">
           <button class="btn" id="acc-add-quick" title="Войти через Quick Sign In по 6-значному коду из браузера">Вход по коду</button>
-          <button class="btn" id="acc-add-cookie" title="Добавить аккаунт по .ROBLOSECURITY">По токену</button>
+          <button class="btn" id="acc-add-cookie" title="Добавить один или несколько аккаунтов по .ROBLOSECURITY">По токену</button>
           <button class="btn btn-primary" id="acc-add"><svg class="ic-sm"><use href="#i-plus"/></svg>Добавить аккаунт</button>
         </div>
       </div>
@@ -1343,14 +1352,19 @@ window.ViewsExtra = (() => {
             <svg class="ic"><use href="#i-play"/></svg>Активные сессии (<span id="ses-count">${sessions.length}</span>)
             <span class="badge" id="ses-total-ram" style="display:${sessions.length ? "inline-flex" : "none"}">${fmtBytes(totalSesRam)} RAM</span>
           </div>
-          <div class="flex-row" style="gap:6px;flex-wrap:wrap">
-            <label class="flex-row" style="gap:6px;font-size:11.5px;color:var(--text-2);margin-right:4px" title="Переименовывать заголовки окон Roblox в [Никнейм] — Игра для панели задач и Alt+Tab">
-              <span>Заголовки окон</span>
+          <div class="flex-row" style="gap:8px;flex-wrap:wrap">
+            <label class="flex-row" style="gap:5px;font-size:11.5px;color:var(--text-2)" title="Автоматически перезапускать аккаунт, если окно Roblox вылетело или отключилось от сервера">
+              <span>Автоперезаход</span>
+              <label class="switch sm"><input type="checkbox" id="ses-auto-relaunch" ${ic.autoRelaunchCrashed ? "checked" : ""}><span></span></label>
+            </label>
+            <label class="flex-row" style="gap:5px;font-size:11.5px;color:var(--text-2)" title="Переименовывать заголовки окон Roblox в [Никнейм] — Игра для панели задач и Alt+Tab">
+              <span>Заголовки</span>
               <label class="switch sm"><input type="checkbox" id="ses-rename-win" ${ic.renameRobloxWindowTitles !== false ? "checked" : ""}><span></span></label>
             </label>
-            <div class="flex-row" id="ses-mass-btns" style="gap:6px;display:${sessions.length ? "inline-flex" : "none"}">
-              <button class="btn btn-sm" id="ses-tile" title="Расставить все окна Roblox сеткой без наложения">Сеткой</button>
-              <button class="btn btn-sm" id="ses-min-all" title="Свернуть все окна Roblox">Свернуть все</button>
+            <div class="flex-row" id="ses-mass-btns" style="gap:5px;display:${sessions.length ? "inline-flex" : "none"}">
+              <button class="btn btn-sm" id="ses-tile" title="Расставить все окна Roblox сеткой">Сеткой</button>
+              <button class="btn btn-sm" id="ses-tile-cfg" title="Настроить сетку: монитор, строки/колонки, без рамок, поверх окон">⚙</button>
+              <button class="btn btn-sm" id="ses-min-all" title="Свернуть все окна Roblox">Свернуть</button>
               <button class="btn btn-sm btn-danger" id="ses-kill-all" title="Закрыть все окна Roblox">Закрыть все</button>
             </div>
           </div>
@@ -1362,62 +1376,132 @@ window.ViewsExtra = (() => {
       <div class="card accent-frame">
         <div class="card-head">
           <div class="card-title"><svg class="ic"><use href="#i-play"/></svg>Запуск на игру или приватный сервер</div>
-          <span class="badge ${ic.multiInstance ? "badge-live" : ""}">${ic.multiInstance ? "Мульти-окна ON" : "1 окно"}</span>
+          <div class="flex-row" style="gap:6px">
+            <button class="btn btn-sm" id="acc-presets-btn" title="Сохранённые пресеты запуска фермы (аккаунты + игра + авто-сетка)">Пресеты${presets.length ? ` (${presets.length})` : ""}</button>
+            <span class="badge ${ic.multiInstance ? "badge-live" : ""}">${ic.multiInstance ? "Мульти-окна ON" : "1 окно"}</span>
+          </div>
         </div>
         <div class="flex-row" style="gap:8px;flex-wrap:wrap">
-          <input class="input mono" id="acc-link" style="flex:1;min-width:220px" value="${esc(state.accountLink || "")}" placeholder="Ссылка на игру / приватный сервер (или оставьте пустым — откроет Roblox)"/>
+          <input class="input mono" id="acc-link" style="flex:1;min-width:220px" value="${esc(state.accountLink || "")}" placeholder="Общая ссылка на игру (или пусто — откроет свою игру каждого аккаунта)"/>
           <button class="btn btn-ok" id="acc-launch-sel"><svg class="ic-sm"><use href="#i-play"/></svg>Запустить выбранные (${sel.length})</button>
         </div>
-        <div class="set-sub" style="margin-top:8px">Токены <code>.ROBLOSECURITY</code> шифруются Windows DPAPI (привязаны к вашей учётной записи Windows). Никуда не отправляются.</div>
-        <div class="flex-row" style="gap:7px;margin-top:10px;padding-top:10px;border-top:1px solid var(--border);flex-wrap:wrap">
-          <span style="font-size:11.5px;color:var(--text-2);margin-right:2px">Окна фарма:</span>
-          <button class="btn btn-sm btn-ok" id="acc-prio-low" title="BelowNormal + последние потоки CPU — чтобы другие игры не лагали">Низкий приоритет</button>
-          <button class="btn btn-sm" id="acc-prio-idle" title="Минимальный приоритет Idle — максимум ресурсов основной игре">Минимум (Idle)</button>
-          <button class="btn btn-sm" id="acc-prio-norm">Обычный</button>
+        <div class="flex-row" style="gap:7px;margin-top:9px;padding-top:9px;border-top:1px solid var(--border);flex-wrap:wrap;justify-content:space-between">
+          <div class="flex-row" style="gap:6px;flex-wrap:wrap">
+            <span style="font-size:11.5px;color:var(--text-2);margin-right:2px">Окна фарма:</span>
+            <button class="btn btn-sm btn-ok" id="acc-prio-low" title="BelowNormal + последние потоки CPU — чтобы другие игры не лагали">Низкий</button>
+            <button class="btn btn-sm" id="acc-prio-idle" title="Минимальный приоритет Idle — максимум ресурсов основной игре">Минимум (Idle)</button>
+            <button class="btn btn-sm" id="acc-prio-norm">Обычный</button>
+          </div>
+          <span style="font-size:11px;color:var(--text-3)">Токены шифруются Windows DPAPI локально</span>
         </div>
       </div>
 
       <div class="card">
         <div class="card-head">
-          <div class="card-title">Сохранённые аккаунты (${list.length}) <span class="badge">${totalAll > 0 ? "Всего: " + fmtDur(totalAll) : "0с"}</span></div>
-          ${list.length ? `<div class="flex-row" style="gap:6px">
+          <div class="card-title">Сохранённые аккаунты (${filteredList.length}${filteredList.length !== list.length ? "/" + list.length : ""}) <span class="badge">${totalAll > 0 ? "Всего: " + fmtDur(totalAll) : "0с"}</span></div>
+          ${list.length ? `<div class="flex-row" style="gap:5px;flex-wrap:wrap">
+            <button class="btn btn-sm" id="acc-check-all" title="Проверить, у каких аккаунтов активны токены">Проверить токены</button>
             <button class="btn btn-sm" id="acc-sel-all">Выбрать все</button>
             <button class="btn btn-sm" id="acc-sel-none">Снять</button>
           </div>` : ""}
         </div>
-        ${list.length ? `
+        ${(groups.length > 0 || list.length >= 5) ? `
+        <div class="flex-row" style="gap:6px;margin-bottom:10px;flex-wrap:wrap">
+          ${groups.length ? `<button class="btn btn-sm ${curGroup === "all" ? "btn-primary" : ""}" data-acc-grp="all">Все</button>` + groups.map(g => `<button class="btn btn-sm ${curGroup === g ? "btn-primary" : ""}" data-acc-grp="${esc(g)}">${esc(g)}</button>`).join("") : ""}
+          ${list.length >= 5 ? `<input class="input" id="acc-search" style="height:28px;font-size:12px;max-width:210px;margin-left:auto" value="${esc(state.accountSearch || "")}" placeholder="Поиск аккаунта..."/>` : ""}
+        </div>` : ""}
+        ${filteredList.length ? `
         <div class="grid-2" style="gap:10px">
-          ${list.map(a => {
+          ${filteredList.map(a => {
             const checked = sel.includes(a.id);
             const topP = (a.places || [])[0];
             return `
-            <div class="opt-card ${checked ? "selected" : ""}" style="flex-direction:column;gap:8px;padding:11px 12px">
-              <div class="flex-row" style="gap:11px;width:100%">
+            <div class="opt-card ${checked ? "selected" : ""}" style="flex-direction:column;gap:7px;padding:11px 12px" ${a.note ? `title="${esc(a.note)}"` : ""}>
+              <div class="flex-row" style="gap:10px;width:100%">
                 <input type="checkbox" data-acc-chk="${esc(a.id)}" ${checked ? "checked" : ""} style="width:16px;height:16px;cursor:pointer;accent-color:var(--accent)"/>
-                ${a.avatarUrl ? `<img src="${esc(a.avatarUrl)}" style="width:40px;height:40px;border-radius:99px;background:var(--surface-2);border:1px solid var(--border-strong);flex-shrink:0"/>` : `<div style="width:40px;height:40px;border-radius:99px;background:var(--surface-2);display:grid;place-items:center;font-weight:700">${esc((a.username || "R")[0])}</div>`}
+                ${a.avatarUrl ? `<img src="${esc(a.avatarUrl)}" style="width:38px;height:38px;border-radius:99px;background:var(--surface-2);border:1px solid var(--border-strong);flex-shrink:0"/>` : `<div style="width:38px;height:38px;border-radius:99px;background:var(--surface-2);display:grid;place-items:center;font-weight:700">${esc((a.username || "R")[0])}</div>`}
                 <div style="flex:1;min-width:0">
-                  <div style="font-weight:700;font-size:13px;display:flex;align-items:center;gap:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">
-                    <span>${esc(a.displayName)}</span>
-                    ${a.isPlaying ? `<span class="badge badge-live">ONLINE · ${fmtDur(a.activeSessionSec || 0)}</span>` : ""}
+                  <div style="font-weight:700;font-size:13px;display:flex;align-items:center;gap:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">
+                    <span style="overflow:hidden;text-overflow:ellipsis">${esc(a.displayName)}</span>
+                    ${a.isPlaying ? `<span class="badge badge-live">ONLINE</span>` : ""}
+                    ${a.group ? `<span class="badge" style="font-size:10px;padding:1px 6px">${esc(a.group)}</span>` : ""}
+                    ${a.cookieValid === false ? `<span class="badge badge-err" style="font-size:10px;padding:1px 6px" title="Сессия истекла — перезайдите в аккаунт">Истёк</span>` : ""}
                   </div>
-                  <div class="mono" style="font-size:10.5px;color:var(--text-3)">@${esc(a.username)} · Всего: <b style="color:var(--text)">${fmtDur(a.totalPlaySec || 0)}</b></div>
+                  <div class="mono" style="font-size:10.5px;color:var(--text-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">@${esc(a.username)} · <b style="color:var(--text)">${fmtDur(a.totalPlaySec || 0)}</b>${a.note ? ` · ${esc(a.note)}` : ""}</div>
                 </div>
                 <div class="flex-row" style="gap:4px">
+                  <button class="btn btn-sm" data-acc-edit="${esc(a.id)}" title="Группа, заметка и своя игра по умолчанию">✎</button>
                   <button class="btn btn-sm" data-acc-time="${esc(a.id)}" title="Время по плейсам">Время</button>
-                  <button class="btn btn-sm btn-primary" data-acc-go="${esc(a.id)}" title="Зайти в Roblox этим аккаунтом"><svg class="ic-sm"><use href="#i-play"/></svg></button>
+                  <button class="btn btn-sm btn-primary" data-acc-go="${esc(a.id)}" title="${a.defaultLink ? "Запустить в свою игру" : "Зайти в Roblox этим аккаунтом"}"><svg class="ic-sm"><use href="#i-play"/></svg></button>
                   <button class="btn btn-sm btn-danger" data-acc-del="${esc(a.id)}" title="Удалить"><svg class="ic-sm"><use href="#i-trash"/></svg></button>
                 </div>
               </div>
-              ${a.isPlaying && a.activePlaceName ? `<div class="mono" style="font-size:10.5px;color:var(--ok);padding-left:27px">Сейчас в: ${esc(a.activePlaceName)}</div>`
-                : topP ? `<div class="mono" style="font-size:10.5px;color:var(--text-3);padding-left:27px">Топ плейс: ${esc(topP.name)} — ${fmtDur(topP.seconds)}</div>` : ""}
+              ${a.isPlaying && a.activePlaceName ? `<div class="mono" style="font-size:10.5px;color:var(--ok);padding-left:26px">Сейчас в: ${esc(a.activePlaceName)}</div>`
+                : (a.defaultLink ? `<div class="mono" style="font-size:10.5px;color:var(--accent);padding-left:26px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Своя игра: ${esc(a.defaultLink)}</div>`
+                : (topP ? `<div class="mono" style="font-size:10.5px;color:var(--text-3);padding-left:26px">Топ: ${esc(topP.name)} — ${fmtDur(topP.seconds)}</div>` : ""))}
             </div>`;
           }).join("")}
-        </div>` : `<div class="card-desc">Аккаунтов пока нет. Нажмите <b>«Добавить аккаунт»</b> — откроется встроенный браузер Roblox. Войдите в аккаунт, и окно закроется само.</div>`}
+        </div>` : `<div class="card-desc">${list.length ? "По фильтру аккаунтов не найдено." : `Аккаунтов пока нет. Нажмите <b>«Добавить аккаунт»</b> — откроется встроенный браузер Roblox. Войдите в аккаунт, и окно закроется само.`}</div>`}
       </div>`;
 
+    const ar = root.querySelector("#ses-auto-relaunch");
+    if (ar) ar.onchange = (e) => { ic.autoRelaunchCrashed = e.target.checked; A().saveConfig(true); A().toast(e.target.checked ? "Автоперезаход при вылете включён" : "Автоперезаход выключен", "info"); };
     const rn = root.querySelector("#ses-rename-win");
     if (rn) rn.onchange = (e) => { ic.renameRobloxWindowTitles = e.target.checked; A().saveConfig(true); };
-    const stBtn = root.querySelector("#ses-tile"); if (stBtn) stBtn.onclick = async () => { const r = await A().invoke("accounts.sessionTile"); A().toast(`Расставлено сеткой: ${r.count}`, "ok"); };
+    const stBtn = root.querySelector("#ses-tile"); if (stBtn) stBtn.onclick = async () => { const r = await A().invoke("accounts.sessionTile", {}); A().toast(`Расставлено сеткой: ${r.count}`, "ok"); };
+    const stCfg = root.querySelector("#ses-tile-cfg");
+    if (stCfg) stCfg.onclick = async () => {
+      const mr = await A().invoke("accounts.monitors");
+      const mons = mr.monitors || [{ index: 0, name: "Основной монитор" }];
+      A().openModal(`
+        <div class="card-head"><div class="card-title">Раскладка окон</div></div>
+        <div class="stack" style="gap:10px">
+          <div class="set-row">
+            <div><div class="set-name">Монитор</div><div class="set-sub">На какой экран выстраивать окна</div></div>
+            <select class="select" id="m-tl-mon">${mons.map(m => `<option value="${m.index}" ${(ic.tileMonitor || 0) === m.index ? "selected" : ""}>${esc(m.name)}</option>`).join("")}</select>
+          </div>
+          <div class="set-row">
+            <div><div class="set-name">Сетка (колонки × строки)</div><div class="set-sub">0 = рассчитать автоматически</div></div>
+            <div class="flex-row" style="gap:6px">
+              <input class="input mono" id="m-tl-cols" type="number" min="0" max="8" style="width:62px" value="${ic.tileCols || 0}" title="Колонки"/>
+              <span style="color:var(--text-3)">×</span>
+              <input class="input mono" id="m-tl-rows" type="number" min="0" max="8" style="width:62px" value="${ic.tileRows || 0}" title="Строки"/>
+            </div>
+          </div>
+          <div class="set-row">
+            <div><div class="set-name">Отступ между окнами (px)</div></div>
+            <input class="input mono" id="m-tl-gap" type="number" min="0" max="24" style="width:72px" value="${ic.tileGap || 0}"/>
+          </div>
+          <div class="set-row">
+            <div><div class="set-name">Без рамок (Borderless)</div><div class="set-sub">Убирает заголовок и рамку окна для экономии места</div></div>
+            <label class="switch"><input type="checkbox" id="m-tl-bl" ${ic.tileBorderless ? "checked" : ""}><span></span></label>
+          </div>
+          <div class="set-row">
+            <div><div class="set-name">Поверх всех окон</div></div>
+            <label class="switch"><input type="checkbox" id="m-tl-top" ${ic.tileTopMost ? "checked" : ""}><span></span></label>
+          </div>
+          <div class="flex-row" style="justify-content:flex-end;gap:8px;margin-top:4px">
+            <button class="btn" id="m-tl-c">Отмена</button>
+            <button class="btn btn-primary" id="m-tl-ok">Применить сетку</button>
+          </div>
+        </div>`);
+      document.getElementById("m-tl-c").onclick = A().closeModal;
+      document.getElementById("m-tl-ok").onclick = async () => {
+        const opts = {
+          monitor: Number(document.getElementById("m-tl-mon").value) || 0,
+          cols: Number(document.getElementById("m-tl-cols").value) || 0,
+          rows: Number(document.getElementById("m-tl-rows").value) || 0,
+          gap: Number(document.getElementById("m-tl-gap").value) || 0,
+          borderless: document.getElementById("m-tl-bl").checked,
+          topMost: document.getElementById("m-tl-top").checked,
+          save: true
+        };
+        Object.assign(ic, { tileMonitor: opts.monitor, tileCols: opts.cols, tileRows: opts.rows, tileGap: opts.gap, tileBorderless: opts.borderless, tileTopMost: opts.topMost });
+        const r = await A().invoke("accounts.sessionTile", opts);
+        A().closeModal();
+        A().toast(`Расставлено окон: ${r.count}`, "ok");
+      };
+    };
     const smBtn = root.querySelector("#ses-min-all"); if (smBtn) smBtn.onclick = async () => { const r = await A().invoke("accounts.sessionMinimizeAll"); A().toast(`Свёрнуто окон: ${r.count}`, "info"); };
     const skBtn = root.querySelector("#ses-kill-all"); if (skBtn) skBtn.onclick = async () => { const r = await A().invoke("launcher.killAll"); A().toast(`Закрыто окон: ${r.killed}`, "warn"); setTimeout(() => A().invoke("accounts.sessions").then(sr => { state.activeSessions = sr.sessions || []; patchActiveSessions(); }), 400); };
     patchActiveSessions();
@@ -1439,10 +1523,10 @@ window.ViewsExtra = (() => {
     };
     root.querySelector("#acc-add-cookie").onclick = () => {
       A().openModal(`
-        <div class="card-head"><div class="card-title">Добавить аккаунт по токену</div></div>
+        <div class="card-head"><div class="card-title">Добавить по токену (1 или пачкой)</div></div>
         <div class="stack">
-          <div class="card-desc">Вставьте значение cookie <code>.ROBLOSECURITY</code> — оно сразу зашифруется Windows DPAPI.</div>
-          <textarea class="textarea w-full" id="m-ck-val" rows="3" placeholder="_|WARNING:-DO-NOT-SHARE-THIS..."></textarea>
+          <div class="card-desc">Вставьте один или несколько токенов <code>.ROBLOSECURITY</code> (каждый с новой строки) — всё шифруется локально через Windows DPAPI.</div>
+          <textarea class="textarea w-full mono" id="m-ck-val" rows="4" placeholder="_|WARNING:-DO-NOT-SHARE-THIS..."></textarea>
           <div class="flex-row" style="justify-content:flex-end">
             <button class="btn" id="m-ck-c">Отмена</button>
             <button class="btn btn-primary" id="m-ck-ok">Добавить</button>
@@ -1452,13 +1536,106 @@ window.ViewsExtra = (() => {
       document.getElementById("m-ck-ok").onclick = async () => {
         const val = document.getElementById("m-ck-val").value.trim();
         if (!val) return;
-        const r = await A().invoke("accounts.addCookie", { cookie: val });
+        const lines = val.split(/\r?\n/).map(x => x.trim()).filter(Boolean);
+        const r = lines.length > 1
+          ? await A().invoke("accounts.addCookiesBulk", { cookies: val })
+          : await A().invoke("accounts.addCookie", { cookie: val });
         A().toast(r.message || "Готово", r.ok ? "ok" : "err");
         if (r.ok && r.accounts) { state.accounts = r.accounts; A().closeModal(); A().renderView(); }
       };
     };
+    root.querySelector("#acc-presets-btn").onclick = () => {
+      const renderPresetsModal = () => {
+        const prs = state.config.farmPresets || [];
+        const rows = prs.map(p => `
+          <div class="set-row">
+            <div style="min-width:0">
+              <div class="set-name">${esc(p.name)} <span class="badge">${(p.accountIds || []).length} акк.</span></div>
+              <div class="mono set-sub" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:290px">${p.link ? esc(p.link) : "Свои игры аккаунтов"}${p.autoTile ? " · Авто-сетка" : ""}</div>
+            </div>
+            <div class="flex-row" style="gap:5px">
+              <button class="btn btn-sm btn-ok" data-pr-run="${esc(p.id)}">Запустить</button>
+              <button class="btn btn-sm btn-danger" data-pr-del="${esc(p.id)}">×</button>
+            </div>
+          </div>`).join("") || `<div class="card-desc">Пресетов пока нет. Выберите аккаунты, укажите ссылку и сохраните набор ниже.</div>`;
+        A().openModal(`
+          <div class="card-head"><div class="card-title">Пресеты запуска фермы</div></div>
+          <div class="stack" style="gap:10px">
+            <div class="stack" style="max-height:220px;overflow-y:auto;gap:6px">${rows}</div>
+            <div style="border-top:1px solid var(--border);padding-top:10px" class="stack">
+              <div class="set-sub">Сохранить текущие выбранные аккаунты (${sel.length}) и ссылку:</div>
+              <div class="flex-row" style="gap:6px">
+                <input class="input" id="m-pr-name" style="flex:1" placeholder="Например: Фарм Blox Fruits (4 акк)"/>
+                <label class="flex-row" style="gap:4px;font-size:11.5px;white-space:nowrap"><input type="checkbox" id="m-pr-tile" checked/> Сетка</label>
+                <button class="btn btn-primary" id="m-pr-save">Сохранить</button>
+              </div>
+            </div>
+            <div class="flex-row" style="justify-content:flex-end"><button class="btn" id="m-pr-cls">Закрыть</button></div>
+          </div>`);
+        document.getElementById("m-pr-cls").onclick = A().closeModal;
+        document.getElementById("m-pr-save").onclick = async () => {
+          const name = document.getElementById("m-pr-name").value.trim();
+          const autoTile = document.getElementById("m-pr-tile").checked;
+          const r = await A().invoke("accounts.presetsSave", { name, accountIds: state.selectedAccountIds, link: state.accountLink || "", autoTile });
+          A().toast(r.message || "Готово", r.ok ? "ok" : "err");
+          if (r.ok && r.presets) { state.config.farmPresets = r.presets; renderPresetsModal(); A().renderView(); }
+        };
+        document.querySelectorAll("[data-pr-del]").forEach(b => b.onclick = async () => {
+          const r = await A().invoke("accounts.presetsDelete", { id: b.dataset.prDel });
+          if (r.presets) { state.config.farmPresets = r.presets; renderPresetsModal(); A().renderView(); }
+        });
+        document.querySelectorAll("[data-pr-run]").forEach(b => b.onclick = async () => {
+          const pr = (state.config.farmPresets || []).find(x => x.id === b.dataset.prRun);
+          if (!pr) return;
+          A().closeModal();
+          A().toast(`Запуск пресета «${pr.name}» (${(pr.accountIds || []).length})...`, "info");
+          const r = await A().invoke("accounts.launch", { ids: pr.accountIds, link: pr.link || "", autoTile: !!pr.autoTile, delayMs: pr.launchDelayMs || 3500 });
+          A().toast(r.message || "Готово", r.ok ? "ok" : "err");
+        });
+      };
+      renderPresetsModal();
+    };
+    const chkBtn = root.querySelector("#acc-check-all");
+    if (chkBtn) chkBtn.onclick = async () => {
+      chkBtn.disabled = true; chkBtn.textContent = "Проверяем...";
+      const r = await A().invoke("accounts.checkCookies");
+      if (r.accounts) state.accounts = r.accounts;
+      A().toast(r.message || "Проверка завершена", r.expiredCount > 0 ? "warn" : "ok");
+      A().renderView();
+    };
+    root.querySelectorAll("[data-acc-grp]").forEach(b => b.onclick = () => { state.accountGroupFilter = b.dataset.accGrp; A().renderView(); });
+    const srch = root.querySelector("#acc-search");
+    if (srch) srch.oninput = (e) => { state.accountSearch = e.target.value; A().renderView(); const el = document.getElementById("acc-search"); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } };
+    root.querySelectorAll("[data-acc-edit]").forEach(b => b.onclick = () => {
+      const acc = list.find(x => x.id === b.dataset.accEdit);
+      if (!acc) return;
+      A().openModal(`
+        <div class="card-head"><div class="card-title">Настройки @${esc(acc.username)}</div></div>
+        <div class="stack" style="gap:10px">
+          <div><div class="set-name" style="margin-bottom:4px">Группа</div><input class="input w-full" id="m-ae-grp" value="${esc(acc.group || "")}" placeholder="Например: Основы / Фарм / Твинки"/></div>
+          <div><div class="set-name" style="margin-bottom:4px">Заметка</div><input class="input w-full" id="m-ae-note" value="${esc(acc.note || "")}" placeholder="Короткая пометка (уровень, роль...)"/></div>
+          <div><div class="set-name" style="margin-bottom:4px">Своя игра по умолчанию</div><input class="input mono w-full" id="m-ae-link" value="${esc(acc.defaultLink || "")}" placeholder="Ссылка на игру / приватный сервер (если общее поле пустое)"/></div>
+          <div class="flex-row" style="justify-content:flex-end;gap:8px;margin-top:4px">
+            <button class="btn" id="m-ae-c">Отмена</button>
+            <button class="btn btn-primary" id="m-ae-ok">Сохранить</button>
+          </div>
+        </div>`);
+      document.getElementById("m-ae-c").onclick = A().closeModal;
+      document.getElementById("m-ae-ok").onclick = async () => {
+        const r = await A().invoke("accounts.updateMeta", {
+          id: acc.id,
+          group: document.getElementById("m-ae-grp").value,
+          note: document.getElementById("m-ae-note").value,
+          defaultLink: document.getElementById("m-ae-link").value
+        });
+        if (r.accounts) state.accounts = r.accounts;
+        A().closeModal();
+        A().toast("Настройки аккаунта сохранены", "ok");
+        A().renderView();
+      };
+    });
     root.querySelector("#acc-link").oninput = (e) => { state.accountLink = e.target.value; };
-    const sa = root.querySelector("#acc-sel-all"); if (sa) sa.onclick = () => { state.selectedAccountIds = list.map(a => a.id); A().renderView(); };
+    const sa = root.querySelector("#acc-sel-all"); if (sa) sa.onclick = () => { state.selectedAccountIds = filteredList.map(a => a.id); A().renderView(); };
     const sn = root.querySelector("#acc-sel-none"); if (sn) sn.onclick = () => { state.selectedAccountIds = []; A().renderView(); };
     root.querySelectorAll("[data-acc-chk]").forEach(c => c.onchange = () => {
       const id = c.dataset.accChk;

@@ -16,6 +16,18 @@ public sealed class AppConfig
     public List<SessionRecord> History { get; set; } = new();
     public Dictionary<long, GamePlaytimeStat> Playtime { get; set; } = new();
     public bool PlaytimeMigrated { get; set; } = false;
+    public List<FarmPreset> FarmPresets { get; set; } = new();
+}
+
+public sealed class FarmPreset
+{
+    public string Id { get; set; } = Guid.NewGuid().ToString("N")[..8];
+    public string Name { get; set; } = "";
+    public List<string> AccountIds { get; set; } = new();
+    public string Link { get; set; } = "";
+    public bool AutoTile { get; set; } = true;
+    public bool TileBorderless { get; set; } = false;
+    public int LaunchDelayMs { get; set; } = 3500;
 }
 
 public sealed class GamePlaytimeStat
@@ -217,6 +229,13 @@ public sealed class IntegrationSettings
     public bool AutoBestPingSuggest { get; set; } = true;
     public bool AlwaysBestPingFromBrowser { get; set; } = false;
     public bool RenameRobloxWindowTitles { get; set; } = true;
+    public bool AutoRelaunchCrashed { get; set; } = false;
+    public int TileCols { get; set; } = 0;
+    public int TileRows { get; set; } = 0;
+    public int TileMonitor { get; set; } = 0;
+    public bool TileBorderless { get; set; } = false;
+    public bool TileTopMost { get; set; } = false;
+    public int TileGap { get; set; } = 0;
     public int MaxAcceptablePingMs { get; set; } = 120;
     public string DiscordCustomDetails { get; set; } = "";
     public string DiscordCustomState { get; set; } = "";
