@@ -118,7 +118,7 @@ public sealed class AccountService : IDisposable
     private static readonly Regex RxJoin = new(@"Joining game '([0-9a-f\-]+)' place (\d+)", RegexOptions.IgnoreCase | RegexOptions.Compiled);
     private static readonly Regex RxJoinAlt = new(@"GameJoinUtil.*placeId[=:\s]+(\d+)", RegexOptions.IgnoreCase | RegexOptions.Compiled);
     private static readonly Regex RxUserId = new(@"userid[:=\s]+(\d{4,})", RegexOptions.IgnoreCase | RegexOptions.Compiled);
-    private static readonly Regex RxDisconnect = new(@"(Connection lost|Lost connection|Disconnect from|leaveGame|RequestShutdown|Disconnected from game|ErrorCode:\s*2\d\d)", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    private static readonly Regex RxDisconnect = new(@"(Connection lost|Lost connection|Disconnect from|leaveGame|RequestShutdown|Disconnected from game|ErrorCode:\s*2\d\d|WebLogin HTTP error, statusCode:\s*403|WebLogin authentication is failed)", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
     private readonly ConfigService _cfg;
     private readonly RobloxApiService _api;
@@ -203,6 +203,21 @@ public sealed class AccountService : IDisposable
     }
 
     public void ClearAllLaunchTargets() => _relaunchTargets.Clear();
+
+    // Clear RobloxCookies.dat before ticket launch so a previous account's cookie never causes Error 403 or wrong-account login
+    public void ClearRobloxCookieCache()
+    {
+        try
+        {
+            var path = Path.Combine(AppPaths.RobloxDir, "LocalStorage", "RobloxCookies.dat");
+            for (int i = 0; i < 3 && File.Exists(path); i++)
+            {
+                try { File.Delete(path); break; }
+                catch { Thread.Sleep(40); }
+            }
+        }
+        catch { }
+    }
 
     public string GetAccountDefaultLink(string accountId)
     {

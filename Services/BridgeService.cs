@@ -59,6 +59,7 @@ public sealed class BridgeService
             }
             var (tok, ticket, _) = await _accounts.GetAuthTicketAsync(accId);
             if (!tok) return;
+            _accounts.ClearRobloxCookieCache();
             var uri = AccountService.BuildLaunchUri(ticket, usePid, useLinkCode, useJob, useAccessCode);
             var lr = await _launcher.LaunchRobloxAsync(rawProtocolUri: uri);
             if (lr.ok)
@@ -797,6 +798,7 @@ public sealed class BridgeService
                 {
                     var (tok, ticket, terr) = await _accounts.GetAuthTicketAsync(snap.AccountId);
                     if (!tok) return new { ok = false, message = terr };
+                    _accounts.ClearRobloxCookieCache();
                     var uri = AccountService.BuildLaunchUri(ticket, snap.PlaceId, "", snap.JobId, "");
                     var lr = await _launcher.LaunchRobloxAsync(rawProtocolUri: uri);
                     if (lr.ok) _accounts.TrackLaunchedPid(lr.pid, snap.AccountId, snap.PlaceId, snap.GameName);
@@ -887,6 +889,7 @@ public sealed class BridgeService
 
                     var (tok, ticket, terr) = await _accounts.GetAuthTicketAsync(accId);
                     if (!tok) { lastErr = terr; continue; }
+                    _accounts.ClearRobloxCookieCache();
                     var uri = AccountService.BuildLaunchUri(ticket, usePid, useLinkCode, useJob, useAccessCode);
                     var lr = await _launcher.LaunchRobloxAsync(rawProtocolUri: uri);
                     if (lr.ok)
