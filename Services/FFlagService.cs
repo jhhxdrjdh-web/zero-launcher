@@ -42,6 +42,13 @@ public sealed class FFlagService
             flags["DFIntHttpCurlConnectionCacheSize"] = 8;
             flags["DFIntHttpBatchApi_maxReqs"] = 12;
         }
+        if (_cfg.Config.Optimizer.MultiAccountOptEnabled)
+        {
+            flags["FFlagDisablePostFx"] = "True";
+            flags["FIntRenderShadowIntensity"] = "0";
+            var cap = _cfg.Config.Optimizer.MultiAccountOptFpsCap;
+            if (cap > 0) flags["DFIntTaskSchedulerTargetFps"] = cap.ToString();
+        }
         foreach (var kv in custom)
             flags[kv.Key] = NormalizeJsonValue(kv.Value);
 

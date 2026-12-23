@@ -495,6 +495,28 @@ public sealed class BridgeService
             }
             case "optimizer.farmPriority":
                 return _opt.SetAllRobloxPriority(GetStr(payload, "mode", "low"));
+            case "optimizer.multiAccountOpt":
+            {
+                var enabled = GetBool(payload, "enabled", _cfg.Config.Optimizer.MultiAccountOptEnabled);
+                var fpsCap = Math.Clamp((int)GetLong(payload, "fpsCap", _cfg.Config.Optimizer.MultiAccountOptFpsCap), 0, 240);
+                _cfg.Config.Optimizer.MultiAccountOptEnabled = enabled;
+                _cfg.Config.Optimizer.MultiAccountOptFpsCap = fpsCap;
+                _cfg.Save();
+                if (enabled) _opt.StartMultiAccountOptimizer();
+                else _opt.StopMultiAccountOptimizer(restoreNormalPriority: true);
+                var verDir = _ver.GetActiveVersionDir();
+                if (!string.IsNullOrEmpty(verDir))
+                    _fflags.ApplyToVersion(verDir);
+                return new
+                {
+                    ok = true,
+                    enabled,
+                    fpsCap,
+                    message = enabled
+                        ? $"Оптимизация мультиаккаунта включена (Idle, RAM trim 60с{(fpsCap > 0 ? $", {fpsCap} FPS" : "")})"
+                        : "Оптимизация мультиаккаунта выключена, приоритет Roblox возвращён в Normal"
+                };
+            }
 
             // Launcher, Servers & Games
             case "launcher.play":

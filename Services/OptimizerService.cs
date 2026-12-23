@@ -70,6 +70,8 @@ public sealed class OptimizerService
     }
 
     private readonly List<(int pid, ProcessPriorityClass orig)> _savedBrowserPrios = new();
+    private readonly object _multiOptLock = new();
+    private CancellationTokenSource? _multiOptCts;
     public bool IsTimerResolutionActive => _timerActive;
     public bool IsGameModeBoostActive { get; private set; }
 
@@ -77,6 +79,84 @@ public sealed class OptimizerService
     {
         _cfg = cfg;
         _log = log;
+        if (_cfg.Config.Optimizer.MultiAccountOptEnabled)
+            StartMultiAccountOptimizer();
+    }
+
+    public void StartMultiAccountOptimizer()
+    {
+        lock (_multiOptLock)
+        {
+            if (_multiOptCts != null) return;
+            _multiOptCts = new CancellationTokenSource();
+            var ct = _multiOptCts.Token;
+            _ = Task.Run(() => MultiAccountOptLoopAsync(ct), ct);
+        }
+        _log.Ok("MultiOpt", "Оптимизация мультиаккаунта Roblox запущена (Idle, все ядра, RAM trim 60с)");
+    }
+
+    public void StopMultiAccountOptimizer(bool restoreNormalPriority = true)
+    {
+        lock (_multiOptLock)
+        {
+            if (_multiOptCts != null)
+            {
+                try { _multiOptCts.Cancel(); } catch { }
+                try { _multiOptCts.Dispose(); } catch { }
+                _multiOptCts = null;
+            }
+        }
+        if (restoreNormalPriority)
+        {
+            foreach (var name in new[] { "RobloxPlayerBeta", "RobloxCrashHandler" })
+            {
+                foreach (var p in Process.GetProcessesByName(name))
+                {
+                    try { if (!p.HasExited && p.PriorityClass != ProcessPriorityClass.Normal) p.PriorityClass = ProcessPriorityClass.Normal; }
+                    catch { }
+                    finally { p.Dispose(); }
+                }
+            }
+        }
+        _log.Info("MultiOpt", "Оптимизация мультиаккаунта Roblox остановлена, приоритет возвращён в Normal");
+    }
+
+    private async Task MultiAccountOptLoopAsync(CancellationToken ct)
+    {
+        var lastTrimUtc = DateTime.MinValue;
+        while (!ct.IsCancellationRequested)
+        {
+            try
+            {
+                if (!_cfg.Config.Optimizer.MultiAccountOptEnabled) break;
+                var now = DateTime.UtcNow;
+                bool doTrim = (now - lastTrimUtc).TotalSeconds >= 60;
+                bool trimmedAny = false;
+
+                foreach (var name in new[] { "RobloxPlayerBeta", "RobloxCrashHandler" })
+                {
+                    foreach (var p in Process.GetProcessesByName(name))
+                    {
+                        try
+                        {
+                            if (p.HasExited) continue;
+                            if (p.PriorityClass != ProcessPriorityClass.Idle)
+                                p.PriorityClass = ProcessPriorityClass.Idle;
+                            if (doTrim && name == "RobloxPlayerBeta")
+                            {
+                                EmptyWorkingSet(p.Handle);
+                                trimmedAny = true;
+                            }
+                        }
+                        catch { }
+                        finally { p.Dispose(); }
+                    }
+                }
+                if (doTrim && trimmedAny) lastTrimUtc = now;
+            }
+            catch { }
+            try { await Task.Delay(5000, ct); } catch { break; }
+        }
     }
 
     // Scan actual PC hardware (CPU, GPU, VRAM, RAM, Monitor Hz, Power Plan)
@@ -531,7 +611,7 @@ public sealed class OptimizerService
     public int BalanceMultiRobloxPriorities()
     {
         var opt = _cfg.Config.Optimizer;
-        if (!opt.Enabled || !opt.MultiRobloxAntiLagEnabled) return 0;
+        if (!opt.Enabled || !opt.MultiRobloxAntiLagEnabled || opt.MultiAccountOptEnabled) return 0;
 
         var procs = Process.GetProcessesByName("RobloxPlayerBeta");
         if (procs.Length < 2)
@@ -988,6 +1068,11 @@ public sealed class OptimizerService
 
         var procs = Process.GetProcessesByName("RobloxPlayerBeta");
         var applied = 0;
+        if (opt.MultiAccountOptEnabled)
+        {
+            foreach (var p in procs) p.Dispose();
+            return 0;
+        }
         foreach (var p in procs)
         {
             try

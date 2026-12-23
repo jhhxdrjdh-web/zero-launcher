@@ -1385,14 +1385,22 @@ window.ViewsExtra = (() => {
           <input class="input mono" id="acc-link" style="flex:1;min-width:220px" value="${esc(state.accountLink || "")}" placeholder="Общая ссылка на игру (или пусто — откроет свою игру каждого аккаунта)"/>
           <button class="btn btn-ok" id="acc-launch-sel"><svg class="ic-sm"><use href="#i-play"/></svg>Запустить выбранные (${sel.length})</button>
         </div>
-        <div class="flex-row" style="gap:7px;margin-top:9px;padding-top:9px;border-top:1px solid var(--border);flex-wrap:wrap;justify-content:space-between">
-          <div class="flex-row" style="gap:6px;flex-wrap:wrap">
-            <span style="font-size:11.5px;color:var(--text-2);margin-right:2px">Окна фарма:</span>
-            <button class="btn btn-sm btn-ok" id="acc-prio-low" title="BelowNormal + последние потоки CPU — чтобы другие игры не лагали">Низкий</button>
-            <button class="btn btn-sm" id="acc-prio-idle" title="Минимальный приоритет Idle — максимум ресурсов основной игре">Минимум (Idle)</button>
+        <div class="flex-row" style="gap:8px;margin-top:9px;padding-top:9px;border-top:1px solid var(--border);flex-wrap:wrap;justify-content:space-between">
+          <div class="flex-row" style="gap:8px;flex-wrap:wrap">
+            <label class="flex-row" style="gap:6px;font-size:12px;font-weight:600;color:var(--text)" title="Отключает PostFX и тени в ClientAppSettings.json, ставит Idle (все ядра) для RobloxPlayerBeta/CrashHandler и чистит RAM каждые 60с">
+              <label class="switch sm"><input type="checkbox" id="acc-multi-opt" ${state.config.optimizer?.multiAccountOptEnabled ? "checked" : ""}><span></span></label>
+              <span>Оптимизация мультиаккаунта Roblox</span>
+            </label>
+            <select class="select" id="acc-multi-fps" style="height:26px;font-size:11.5px;padding:0 8px" title="Лимит FPS в ClientAppSettings.json">
+              ${[0, 20, 30, 60].map(v => `<option value="${v}" ${(state.config.optimizer?.multiAccountOptFpsCap ?? 30) === v ? "selected" : ""}>${v === 0 ? "Без лимита FPS" : v + " FPS"}</option>`).join("")}
+            </select>
+          </div>
+          <div class="flex-row" style="gap:5px;flex-wrap:wrap">
+            <span style="font-size:11px;color:var(--text-3)">Разово:</span>
+            <button class="btn btn-sm" id="acc-prio-low" title="BelowNormal + последние потоки CPU">Низкий</button>
+            <button class="btn btn-sm" id="acc-prio-idle" title="Минимальный приоритет Idle">Idle</button>
             <button class="btn btn-sm" id="acc-prio-norm">Обычный</button>
           </div>
-          <span style="font-size:11px;color:var(--text-3)">Токены шифруются Windows DPAPI локально</span>
         </div>
       </div>
 
@@ -1658,6 +1666,15 @@ window.ViewsExtra = (() => {
     root.querySelector("#acc-prio-low").onclick = () => setFarm("low");
     root.querySelector("#acc-prio-idle").onclick = () => setFarm("idle");
     root.querySelector("#acc-prio-norm").onclick = () => setFarm("normal");
+    const syncMultiOpt = async () => {
+      const en = !!root.querySelector("#acc-multi-opt")?.checked;
+      const cap = Number(root.querySelector("#acc-multi-fps")?.value || 0);
+      if (state.config.optimizer) { state.config.optimizer.multiAccountOptEnabled = en; state.config.optimizer.multiAccountOptFpsCap = cap; }
+      const r = await A().invoke("optimizer.multiAccountOpt", { enabled: en, fpsCap: cap });
+      A().toast(r.message || "Готово", en ? "ok" : "info");
+    };
+    const moChk = root.querySelector("#acc-multi-opt"); if (moChk) moChk.onchange = syncMultiOpt;
+    const moFps = root.querySelector("#acc-multi-fps"); if (moFps) moFps.onchange = syncMultiOpt;
     root.querySelectorAll("[data-acc-go]").forEach(b => b.onclick = () => launchIds([b.dataset.accGo]));
     root.querySelectorAll("[data-acc-time]").forEach(b => b.onclick = () => {
       const acc = list.find(x => x.id === b.dataset.accTime);

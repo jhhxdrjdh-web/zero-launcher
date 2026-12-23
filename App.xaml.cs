@@ -226,6 +226,7 @@ public partial class App : System.Windows.Application
         Monitor?.Dispose();
         Launcher?.Dispose();
         Discord?.Dispose();
+        Optimizer?.StopMultiAccountOptimizer(restoreNormalPriority: true);
         Optimizer?.RestoreSessionTweaks();
         Accounts?.Dispose();
         base.OnExit(e);

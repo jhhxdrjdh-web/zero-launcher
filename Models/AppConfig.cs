@@ -113,6 +113,8 @@ public sealed class OptimizerSettings
     public bool SkipFocusedRamTrim { get; set; } = true;
     public bool MultiRobloxAntiLagEnabled { get; set; } = true;
     public string MultiRobloxBgPriority { get; set; } = "BelowNormal";
+    public bool MultiAccountOptEnabled { get; set; } = false;
+    public int MultiAccountOptFpsCap { get; set; } = 30;
 }
 
 public sealed class FFlagSettings
