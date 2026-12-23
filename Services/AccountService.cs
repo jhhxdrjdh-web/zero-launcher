@@ -1439,6 +1439,7 @@ public sealed class AccountService : IDisposable
         try
         {
             string csrf = "";
+            int status1 = 0;
             using (var r1 = new HttpRequestMessage(HttpMethod.Post, "https://auth.roblox.com/v1/authentication-ticket/"))
             {
                 r1.Headers.Add("Cookie", $".ROBLOSECURITY={cookie}");
@@ -1446,10 +1447,40 @@ public sealed class AccountService : IDisposable
                 r1.Headers.Add("Origin", "https://www.roblox.com");
                 r1.Content = new StringContent("{}", Encoding.UTF8, "application/json");
                 using var resp1 = await _http.SendAsync(r1);
+                status1 = (int)resp1.StatusCode;
                 if (resp1.Headers.TryGetValues("x-csrf-token", out var vals))
                     csrf = vals.FirstOrDefault() ?? "";
             }
-            if (string.IsNullOrEmpty(csrf)) return (false, "", "Не получен CSRF-токен Roblox");
+
+            if (string.IsNullOrEmpty(csrf) && status1 == 401)
+            {
+                lock (_lock)
+                {
+                    var acc = _accounts.FirstOrDefault(a => a.Id == id);
+                    if (acc != null) acc.CookieValid = false;
+                }
+                Save();
+                return (false, "", "Сессия аккаунта истекла (401) — удалите и добавьте аккаунт заново");
+            }
+            if (string.IsNullOrEmpty(csrf) && status1 == 429)
+                return (false, "", "Слишком много запросов к Roblox (429) — подождите пару секунд");
+
+            // Fallback: fetch CSRF token from v2/logout when authentication-ticket omits the header
+            if (string.IsNullOrEmpty(csrf))
+            {
+                using var rl = new HttpRequestMessage(HttpMethod.Post, "https://auth.roblox.com/v2/logout");
+                rl.Headers.Add("Cookie", $".ROBLOSECURITY={cookie}");
+                rl.Headers.Add("Referer", "https://www.roblox.com/");
+                rl.Headers.Add("Origin", "https://www.roblox.com");
+                using var respl = await _http.SendAsync(rl);
+                if (respl.Headers.TryGetValues("x-csrf-token", out var lv))
+                    csrf = lv.FirstOrDefault() ?? "";
+                if ((int)respl.StatusCode == 401 && string.IsNullOrEmpty(csrf))
+                    return (false, "", "Сессия аккаунта истекла (401) — удалите и добавьте аккаунт заново");
+            }
+
+            if (string.IsNullOrEmpty(csrf))
+                return (false, "", $"Не получен CSRF-токен Roblox (код {status1}) — проверьте VPN или перезайдите в аккаунт");
 
             using var r2 = new HttpRequestMessage(HttpMethod.Post, "https://auth.roblox.com/v1/authentication-ticket/");
             r2.Headers.Add("Cookie", $".ROBLOSECURITY={cookie}");
