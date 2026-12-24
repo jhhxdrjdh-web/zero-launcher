@@ -16,6 +16,7 @@ public sealed class AppConfig
     public List<SessionRecord> History { get; set; } = new();
     public Dictionary<long, GamePlaytimeStat> Playtime { get; set; } = new();
     public bool PlaytimeMigrated { get; set; } = false;
+    public Dictionary<string, int> SessionWatermarks { get; set; } = new();
     public List<FarmPreset> FarmPresets { get; set; } = new();
 }
 

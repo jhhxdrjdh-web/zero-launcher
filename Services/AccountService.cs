@@ -482,10 +482,23 @@ public sealed class AccountService : IDisposable
 
             using var fs = new FileStream(run.LogFile, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
             if (fs.Length <= run.LogOffset) return;
-            if (run.LogOffset == 0 && fs.Length > 256_000) fs.Seek(-256_000, SeekOrigin.End);
-            else fs.Seek(run.LogOffset, SeekOrigin.Begin);
-            using var sr = new StreamReader(fs);
-            var chunk = sr.ReadToEnd();
+            string chunk;
+            bool isInitialScan = run.LogOffset == 0;
+            if (isInitialScan && fs.Length > 256_000)
+            {
+                var headBuf = new byte[65_536];
+                int headRead = fs.Read(headBuf, 0, headBuf.Length);
+                var headText = Encoding.UTF8.GetString(headBuf, 0, headRead);
+                fs.Seek(-256_000, SeekOrigin.End);
+                using var sr = new StreamReader(fs);
+                chunk = headText + "\n" + sr.ReadToEnd();
+            }
+            else
+            {
+                fs.Seek(run.LogOffset, SeekOrigin.Begin);
+                using var sr = new StreamReader(fs);
+                chunk = sr.ReadToEnd();
+            }
             run.LogOffset = fs.Position;
 
             if (run.UserId == 0)
@@ -538,18 +551,31 @@ public sealed class AccountService : IDisposable
                 if (placeChanged && run.PlaceId > 0)
                     FinalizeRunPlaceSession(run, now);
 
+                var joinUnix = TryParseLogLineUnix(chunk, lastJoinIdx);
+                if (joinUnix <= 0) joinUnix = isInitialScan && run.StartedUnix > 0 ? run.StartedUnix : now;
+                if (joinUnix > now) joinUnix = now;
+
                 run.PlaceId = joinedPid;
                 if (!string.IsNullOrEmpty(joinedJob)) run.JobId = joinedJob;
                 run.PlaceKey = joinedPid.ToString();
                 run.Status = "ingame";
                 if (placeChanged || run.PlaceStartedUnix <= 0)
                 {
-                    run.PlaceStartedUnix = now;
-                    run.PlaceLastSavedUnix = now;
-                    run.PlaceCommittedSec = 0;
-                    run.PlaceSessionCounted = false;
-                    EnsurePlaytimeEntry(run, now);
+                    run.PlaceStartedUnix = joinUnix;
+                    run.PlaceLastSavedUnix = now - 16;
+                    var wmKey = !string.IsNullOrEmpty(joinedJob) ? joinedJob : $"{joinedPid}:{joinUnix}";
+                    int prevCommitted = 0;
+                    lock (_ptLock)
+                    {
+                        if (_cfg.Config.SessionWatermarks != null && _cfg.Config.SessionWatermarks.TryGetValue(wmKey, out var wm) && wm > 0)
+                            prevCommitted = wm;
+                    }
+                    run.PlaceCommittedSec = prevCommitted;
+                    run.PlaceSessionCounted = prevCommitted > 0;
+                    EnsurePlaytimeEntry(run, joinUnix);
                     _ = EnrichPlaceAsync(pid, joinedPid);
+                    if (now - joinUnix - prevCommitted >= 10)
+                        FlushRunPlaytime(run, now, isFinal: false);
                 }
             }
 
@@ -567,6 +593,21 @@ public sealed class AccountService : IDisposable
             }
         }
         catch { }
+    }
+
+    private static long TryParseLogLineUnix(string chunk, int matchIndex)
+    {
+        if (matchIndex < 0 || matchIndex >= chunk.Length) return 0;
+        int lineStart = chunk.LastIndexOf('\n', matchIndex);
+        lineStart = lineStart < 0 ? 0 : lineStart + 1;
+        int len = Math.Min(32, chunk.Length - lineStart);
+        if (len < 20) return 0;
+        var prefix = chunk.Substring(lineStart, len);
+        var comma = prefix.IndexOf(',');
+        if (comma > 0) prefix = prefix[..comma];
+        if (DateTimeOffset.TryParse(prefix.Trim(), System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal | System.Globalization.DateTimeStyles.AdjustToUniversal, out var dto))
+            return dto.ToUnixTimeSeconds();
+        return 0;
     }
 
     private async Task EnrichPlaceAsync(int pid, long placeId)
@@ -713,6 +754,14 @@ public sealed class AccountService : IDisposable
             if (countSession) st.SessionCount++;
             if (totalDur > st.LongestSessionSec) st.LongestSessionSec = totalDur;
             if (string.IsNullOrEmpty(st.FirstPlayedAt)) st.FirstPlayedAt = startStr;
+            var wmKey = !string.IsNullOrEmpty(run.JobId) ? run.JobId : $"{run.PlaceId}:{run.PlaceStartedUnix}";
+            _cfg.Config.SessionWatermarks ??= new();
+            _cfg.Config.SessionWatermarks[wmKey] = run.PlaceCommittedSec;
+            if (_cfg.Config.SessionWatermarks.Count > 40)
+            {
+                foreach (var oldKey in _cfg.Config.SessionWatermarks.Keys.Take(_cfg.Config.SessionWatermarks.Count - 40).ToList())
+                    _cfg.Config.SessionWatermarks.Remove(oldKey);
+            }
             st.LastPlayedAt = nowStr;
             st.DailySeconds[dayKey] = st.DailySeconds.GetValueOrDefault(dayKey) + delta;
 
@@ -744,6 +793,27 @@ public sealed class AccountService : IDisposable
                 ae.LastPlayedAt = nowStr;
                 ae.DailySeconds[dayKey] = ae.DailySeconds.GetValueOrDefault(dayKey) + delta;
             }
+        }
+        if (delta >= 15 && !string.IsNullOrEmpty(run.AccountId))
+        {
+            lock (_lock)
+            {
+                var acc = _accounts.FirstOrDefault(a => a.Id == run.AccountId);
+                if (acc != null)
+                {
+                    var pKey = run.PlaceId.ToString();
+                    if (!acc.PlaceStats.TryGetValue(pKey, out var aps))
+                        acc.PlaceStats[pKey] = aps = new PlacePlayStat { PlaceName = name };
+                    if (aps.Seconds < run.PlaceCommittedSec)
+                    {
+                        var accDiff = run.PlaceCommittedSec - aps.Seconds;
+                        aps.Seconds += accDiff;
+                        acc.TotalPlaySec += accDiff;
+                        aps.LastPlayed = DateTime.Now.ToString("dd.MM.yyyy HH:mm");
+                    }
+                }
+            }
+            Save();
         }
         _cfg.Save();
     }
