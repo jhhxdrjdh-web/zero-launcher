@@ -310,6 +310,8 @@ public sealed class AccountService : IDisposable
         {
             try { await Task.Delay(1500, _cts.Token); } catch { break; }
 
+            try
+            {
             var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
             var dirty = false;
             var exitedAny = false;
@@ -433,6 +435,8 @@ public sealed class AccountService : IDisposable
                 _lastSave = DateTime.UtcNow;
                 Save();
             }
+            }
+            catch { }
         }
     }
 
@@ -1208,6 +1212,18 @@ public sealed class AccountService : IDisposable
     public List<ActiveSessionSnapshot> GetActiveSessionsSnapshot()
     {
         var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        var live = new HashSet<int>();
+        foreach (var p in Process.GetProcessesByName("RobloxPlayerBeta"))
+        {
+            try { if (!p.HasExited) live.Add(p.Id); }
+            catch { }
+            finally { p.Dispose(); }
+        }
+        foreach (var pid in _activePids.Keys.ToArray())
+        {
+            if (!live.Contains(pid) && _activePids.TryRemove(pid, out var dead))
+                FinalizeRunPlaceSession(dead, now);
+        }
         return _activePids.OrderBy(kv => kv.Value.StartedUnix).Select(kv =>
         {
             var r = kv.Value;
@@ -1332,10 +1348,10 @@ public sealed class AccountService : IDisposable
             while (DateTime.UtcNow < deadline && !p.HasExited)
                 await Task.Delay(100);
             if (!p.HasExited) p.Kill(true);
-            _activePids.TryRemove(pid, out _);
             return true;
         }
-        catch { _activePids.TryRemove(pid, out _); return false; }
+        catch { return false; }
+        finally { _activePids.TryRemove(pid, out _); }
     }
 
     public void Dispose()
