@@ -61,7 +61,7 @@ public sealed class BridgeService
             if (!tok) return;
             _accounts.ClearRobloxCookieCache();
             var uri = AccountService.BuildLaunchUri(ticket, usePid, useLinkCode, useJob, useAccessCode);
-            var lr = await _launcher.LaunchRobloxAsync(rawProtocolUri: uri);
+            var lr = await _launcher.LaunchRobloxAsync(rawProtocolUri: uri, skipPrep: true, silent: true);
             if (lr.ok)
             {
                 string gName = "";
@@ -887,8 +887,12 @@ public sealed class BridgeService
 
                 int started = 0;
                 string lastErr = "";
-                foreach (var accId in ids)
+                long cachedNamePid = -1;
+                string cachedNameVal = "";
+                bool isBatch = ids.Count > 1;
+                for (int i = 0; i < ids.Count; i++)
                 {
+                    var accId = ids[i];
                     var effLink = !string.IsNullOrWhiteSpace(rawLink) ? rawLink : _accounts.GetAccountDefaultLink(accId);
                     var (usePid, useLinkCode, useJob, useShare) = string.IsNullOrWhiteSpace(effLink)
                         ? (0L, "", "", "")
@@ -910,20 +914,29 @@ public sealed class BridgeService
                     if (!tok) { lastErr = terr; continue; }
                     _accounts.ClearRobloxCookieCache();
                     var uri = AccountService.BuildLaunchUri(ticket, usePid, useLinkCode, useJob, useAccessCode);
-                    var lr = await _launcher.LaunchRobloxAsync(rawProtocolUri: uri);
+                    var lr = await _launcher.LaunchRobloxAsync(rawProtocolUri: uri, skipPrep: i > 0, silent: isBatch);
                     if (lr.ok)
                     {
                         started++;
                         string gName = "";
                         if (usePid > 0)
                         {
-                            try { gName = (await _api.GetGameDetailsAsync(usePid)).name; } catch { }
+                            if (usePid == cachedNamePid) gName = cachedNameVal;
+                            else
+                            {
+                                try { gName = (await _api.GetGameDetailsAsync(usePid)).name; cachedNamePid = usePid; cachedNameVal = gName; } catch { }
+                            }
                         }
                         _accounts.TrackLaunchedPid(lr.pid, accId, usePid, gName);
                         _accounts.RegisterLaunchTarget(accId, effLink, usePid, useJob);
+                        if (isBatch && i + 1 < ids.Count)
+                            await LauncherService.WaitForProcessReadyAsync(lr.pid, Math.Max(delayMs, 3500), 9500);
                     }
-                    else lastErr = lr.message;
-                    if (ids.Count > 1) await Task.Delay(delayMs);
+                    else
+                    {
+                        lastErr = lr.message;
+                        if (isBatch && i + 1 < ids.Count) await Task.Delay(1500);
+                    }
                 }
                 if (autoTile && started > 1)
                 {

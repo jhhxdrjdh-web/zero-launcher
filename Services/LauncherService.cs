@@ -153,7 +153,7 @@ public sealed class LauncherService : IDisposable
     }
 
     // Full Bloxstrap/Fishstrap+ launch pipeline with native Splash Window & HWND wait
-    public async Task<(bool ok, string message, int pid)> LaunchRobloxAsync(string? rawProtocolUri = null, long placeId = 0, string? jobId = null, string? privateServerCode = null, bool safeMode = false, SplashWindow? existingSplash = null)
+    public async Task<(bool ok, string message, int pid)> LaunchRobloxAsync(string? rawProtocolUri = null, long placeId = 0, string? jobId = null, string? privateServerCode = null, bool safeMode = false, SplashWindow? existingSplash = null, bool skipPrep = false, bool silent = false)
     {
         var verDir = _ver.GetActiveVersionDir();
         if (string.IsNullOrEmpty(verDir))
@@ -196,7 +196,7 @@ public sealed class LauncherService : IDisposable
             if (!string.IsNullOrWhiteSpace(cachedName) || !string.IsNullOrWhiteSpace(cachedThumb))
                 splash.SetGameInfo(cachedName, cachedThumb);
         }
-        else
+        else if (!silent)
         {
             splash = OpenSplash(pills, "Подготовка запуска...", () => cancelled = true, gameTitle: cachedName, coverUrl: cachedThumb);
         }
@@ -212,12 +212,16 @@ public sealed class LauncherService : IDisposable
             splash?.UpdateStage("Подготовка FastFlags...", "Синхронизация параметров...", 28);
 
             // Optional explicit cache wipe only (never nuke HTTP cache on normal launch — kills speed)
-            if (_cfg.Config.Optimizer.AutoCleanTempOnLaunch)
+            if (!skipPrep && _cfg.Config.Optimizer.AutoCleanTempOnLaunch)
                 _opt.CleanRobloxCache();
 
-            // Run FFlags, Fonts, Mods & Registry tweaks in parallel (skipped in Safe Mode)
+            // Run FFlags, Fonts, Mods & Registry tweaks in parallel (skipped in Safe Mode or batch 2..N launches)
             int ffCount = 0;
-            if (safeMode)
+            if (skipPrep)
+            {
+                // Already prepared by first instance in batch — avoid rewriting files while other Roblox windows load
+            }
+            else if (safeMode)
             {
                 splash?.UpdateStage("Чистый запуск (Safe Mode)...", "Без модов и кастомных FFlags", 62);
                 await Task.Run(() => _opt.ApplyRegistryTweaks(exe));
@@ -242,7 +246,7 @@ public sealed class LauncherService : IDisposable
             {
                 splash?.UpdateStage("Внимание: первое окно блокирует мульти-запуск", "Закройте старое окно Roblox и запустите оба через Lumi", 85);
             }
-            RunLaunchHooks();
+            if (!skipPrep) RunLaunchHooks();
 
             // Launch RobloxPlayerBeta.exe immediately
             splash?.UpdateStage("Запуск клиента...", "Старт RobloxPlayerBeta.exe", 80);
@@ -321,6 +325,27 @@ public sealed class LauncherService : IDisposable
             }
         }
         catch { }
+    }
+
+    // Wait until a newly started Roblox process finishes ticket auth & opens its window before starting the next account
+    public static async Task WaitForProcessReadyAsync(int pid, int minMs = 3500, int maxMs = 9500)
+    {
+        if (pid <= 0) { await Task.Delay(minMs); return; }
+        var sw = Stopwatch.StartNew();
+        while (sw.ElapsedMilliseconds < maxMs)
+        {
+            try
+            {
+                using var p = Process.GetProcessById(pid);
+                if (p.HasExited) break;
+                if (sw.ElapsedMilliseconds >= minMs && p.MainWindowHandle != IntPtr.Zero)
+                    break;
+            }
+            catch { break; }
+            await Task.Delay(250);
+        }
+        var rem = minMs - (int)sw.ElapsedMilliseconds;
+        if (rem > 0) await Task.Delay(rem);
     }
 
     private static async Task WaitAndCloseSplashAsync(Process proc, SplashWindow splash, string timeStr, List<string> donePills)
