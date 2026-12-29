@@ -472,11 +472,19 @@ public sealed class AccountService : IDisposable
                 if (match == null)
                 {
                     var used = _activePids.Values.Select(v => v.LogFile).Where(x => !string.IsNullOrEmpty(x)).ToHashSet(StringComparer.OrdinalIgnoreCase);
-                    match = files.FirstOrDefault(f => !used.Contains(f.FullName) && Math.Abs((new DateTimeOffset(f.CreationTimeUtc).ToUnixTimeSeconds()) - run.StartedUnix) < 90);
+                    match = files
+                        .Where(f => !used.Contains(f.FullName))
+                        .Select(f => (f, c: new DateTimeOffset(f.CreationTimeUtc).ToUnixTimeSeconds()))
+                        .Where(x => x.c >= run.StartedUnix - 3 && x.c <= run.StartedUnix + 120)
+                        .OrderBy(x => Math.Abs(x.c - run.StartedUnix))
+                        .Select(x => x.f)
+                        .FirstOrDefault();
                     if (match == null && _activePids.Count <= 1)
-                        match = files.FirstOrDefault(f => !used.Contains(f.FullName) && (DateTime.UtcNow - f.LastWriteTimeUtc).TotalSeconds < 120);
+                        match = files.FirstOrDefault(f => !used.Contains(f.FullName)
+                            && new DateTimeOffset(f.CreationTimeUtc).ToUnixTimeSeconds() >= run.StartedUnix - 3
+                            && (DateTime.UtcNow - f.LastWriteTimeUtc).TotalSeconds < 120);
                 }
-                if (match != null) { run.LogFile = match.FullName; run.LogOffset = 0; }
+                if (match != null) { run.LogFile = match.FullName; run.LogOffset = 0; run.LogLastLength = 0; run.LogLastWriteUtc = default; }
             }
             if (string.IsNullOrEmpty(run.LogFile) || !File.Exists(run.LogFile)) return;
             var fi = new FileInfo(run.LogFile);
