@@ -502,13 +502,13 @@ public sealed class AccountService : IDisposable
                 int headRead = fs.Read(headBuf, 0, headBuf.Length);
                 var headText = Encoding.UTF8.GetString(headBuf, 0, headRead);
                 fs.Seek(-256_000, SeekOrigin.End);
-                using var sr = new StreamReader(fs);
+                using var sr = new StreamReader(fs, Encoding.UTF8, true, 4096, leaveOpen: true);
                 chunk = headText + "\n" + sr.ReadToEnd();
             }
             else
             {
                 fs.Seek(run.LogOffset, SeekOrigin.Begin);
-                using var sr = new StreamReader(fs);
+                using var sr = new StreamReader(fs, Encoding.UTF8, true, 4096, leaveOpen: true);
                 chunk = sr.ReadToEnd();
             }
             run.LogOffset = fs.Position;
